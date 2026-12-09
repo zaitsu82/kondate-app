@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: kondate-app
+  datasource:
+    url: jdbc:postgresql://localhost:5432/kondate_app
+    username: app
+    password: app
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
