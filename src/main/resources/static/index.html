@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>冷蔵庫AIレシピ</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Hiragino Sans", sans-serif; margin: 0; padding: 16px; background: #faf7f2; color: #333; }
+  main { max-width: 560px; margin: 0 auto; }
+  h1 { font-size: 1.4rem; text-align: center; }
+  h2 { font-size: 1.1rem; margin-top: 28px; }
+  .card { background: #fff; border-radius: 12px; padding: 16px; margin: 12px 0; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+  .card.selected { outline: 2px solid #e8833a; }
+  button { display: block; width: 100%; padding: 14px; font-size: 1rem; border: none; border-radius: 10px; background: #e8833a; color: #fff; cursor: pointer; margin: 10px 0; }
+  button:disabled { background: #ccc; }
+  button.sub { background: #fff; color: #e8833a; border: 2px solid #e8833a; }
+  #preview { width: 100%; border-radius: 12px; display: none; margin: 12px 0; }
+  .tags span { display: inline-block; background: #fdeeda; border-radius: 999px; padding: 4px 12px; margin: 3px; font-size: .9rem; }
+  .missing { color: #c0392b; font-size: .9rem; }
+  label.item { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid #eee; font-size: 1rem; }
+  label.item input { width: 20px; height: 20px; }
+  label.item.done span { text-decoration: line-through; color: #999; }
+  .addrow { display: flex; gap: 8px; margin-top: 12px; }
+  .addrow input { flex: 1; padding: 12px; font-size: 1rem; border: 1px solid #ddd; border-radius: 10px; }
+  .addrow button { width: auto; padding: 12px 18px; margin: 0; }
+  #status { text-align: center; color: #888; min-height: 1.4em; }
+  section { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🥕 冷蔵庫AIレシピ</h1>
+  <p>冷蔵庫の写真を送ると、今晩のレシピ候補と買い物リストを提案します。</p>
+
+  <label for="photo" style="display:block;text-align:center;padding:28px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;">
+    📷 冷蔵庫を撮影 / 写真を選ぶ
+  </label>
+  <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+  <img id="preview" alt="選択した写真">
+  <button id="analyze" disabled>レシピを提案してもらう</button>
+  <p id="status"></p>
+
+  <section id="result">
+    <h2>見つかった材料</h2>
+    <div class="tags" id="detected"></div>
+    <h2>今晩の候補（タップで選択）</h2>
+    <div id="recipes"></div>
+  </section>
+
+  <section id="shopping">
+    <h2>買い物リスト（不足材料）</h2>
+    <p style="color:#888;font-size:.9rem;">家にあるものはチェックして外せます。</p>
+    <div class="card" id="items"></div>
+    <div class="addrow">
+      <input id="addInput" type="text" placeholder="材料を追加">
+      <button id="addBtn">追加</button>
+    </div>
+    <button id="lineBtn">LINEで共有</button>
+    <button id="copyBtn" class="sub">リストをコピー</button>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let selectedRecipe = null;
+
+$('photo').addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $('preview').src = URL.createObjectURL(file);
+  $('preview').style.display = 'block';
+  $('analyze').disabled = false;
+  $('status').textContent = '';
+});
+
+$('analyze').addEventListener('click', async () => {
+  const file = $('photo').files[0];
+  if (!file) return;
+  $('analyze').disabled = true;
+  $('status').textContent = '解析中…';
+  try {
+    const form = new FormData();
+    form.append('image', file);
+    const res = await fetch('/api/analyses', { method: 'POST', body: form });
+    if (!res.ok) throw new Error('解析に失敗しました（' + res.status + '）');
+    render(await res.json());
+    $('status').textContent = '';
+  } catch (err) {
+    $('status').textContent = err.message;
+  } finally {
+    $('analyze').disabled = false;
+  }
+});
+
+function render(data) {
+  $('detected').innerHTML = data.detectedIngredients.map(i => `<span>${escapeHtml(i)}</span>`).join('');
+  $('recipes').innerHTML = '';
+  data.recipes.forEach((r, idx) => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `<strong>${escapeHtml(r.title)}</strong>
+      <p>${escapeHtml(r.description)}</p>
+      <p>使う材料：${r.usedIngredients.map(escapeHtml).join('、')}</p>
+      <p class="missing">足りない材料：${r.missingIngredients.map(escapeHtml).join('、') || 'なし'}</p>`;
+    div.addEventListener('click', () => selectRecipe(r, div));
+    $('recipes').appendChild(div);
+    if (idx === 0) selectRecipe(r, div);
+  });
+  $('result').style.display = 'block';
+  $('shopping').style.display = 'block';
+}
+
+function selectRecipe(recipe, el) {
+  selectedRecipe = recipe;
+  document.querySelectorAll('#recipes .card').forEach(c => c.classList.remove('selected'));
+  el.classList.add('selected');
+  $('items').innerHTML = '';
+  recipe.missingIngredients.forEach(addItem);
+}
+
+function addItem(name) {
+  const label = document.createElement('label');
+  label.className = 'item';
+  label.innerHTML = `<input type="checkbox"><span>${escapeHtml(name)}</span>`;
+  label.querySelector('input').addEventListener('change', e =>
+    label.classList.toggle('done', e.target.checked));
+  $('items').appendChild(label);
+}
+
+$('addBtn').addEventListener('click', () => {
+  const v = $('addInput').value.trim();
+  if (v) { addItem(v); $('addInput').value = ''; }
+});
+
+function shoppingText() {
+  const items = [...document.querySelectorAll('#items label.item')]
+    .filter(l => !l.querySelector('input').checked)
+    .map(l => '・' + l.querySelector('span').textContent);
+  const title = selectedRecipe ? `今晩は「${selectedRecipe.title}」\n` : '';
+  return title + '買い物リスト\n' + (items.join('\n') || '（買うものなし）');
+}
+
+$('lineBtn').addEventListener('click', () => {
+  location.href = 'https://line.me/R/msg/text/?' + encodeURIComponent(shoppingText());
+});
+$('copyBtn').addEventListener('click', async () => {
+  await navigator.clipboard.writeText(shoppingText());
+  $('status').textContent = 'コピーしました';
+});
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+</script>
+</body>
+</html>
