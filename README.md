@@ -1,34 +1,45 @@
-
 # kondate-app
 
-夫婦で「今晩なに食べる？」を決めるための献立アプリのバックエンドAPI。
-登録した料理と食べた履歴から、「最近食べてない順」で今晩の献立を提案する。
+冷蔵庫の写真を送るとAIがレシピ候補と不足材料を提案する、夫婦向け献立アプリのバックエンドAPI。
+ログインなし・DBなし・ステートレスで、写真も解析結果も保存しない。
 
-- 技術構成：Spring Boot 4 / Java 21 / PostgreSQL 16 / Docker（クライアントは Flutter を想定）
-- API設計：`openapi-kondate.yaml`、実装済みAPIの確認は Swagger UI（http://localhost:8080/swagger-ui.html）
+- 技術構成：Spring Boot 4 / Java 21。フロントはまずシンプルな静的ページ1枚（React等は後で判断）
+- ブラウザで http://localhost:8080/ を開くと静的ページが表示される（写真選択→レシピ候補→買い物リスト→LINE共有）
+- 実装済みAPIの確認は Swagger UI（http://localhost:8080/swagger-ui.html）
+
+## API
+
+| メソッド | パス | 内容 |
+| --- | --- | --- |
+| POST | `/api/analyses` | 冷蔵庫写真（multipart、フィールド名 `image`）→ 材料とレシピ候補2〜3件を返す |
+| GET | `/health` | ヘルスチェック。`{"status":"ok"}` を返す |
+
+解析は `RecipeAnalysisService` インターフェースに分離してあり、現在はモック実装
+（`MockRecipeAnalysisService`、固定の結果を返す）。AI実接続は次フェーズで、
+`app.analysis.provider` プロパティで実装を切り替える想定。
 
 ## 中身
 
-- `docker-compose.yml` — PostgreSQL 16（DB名 `kondate_app`、ユーザー `app`、healthcheck付き）
-- `src/main/resources/application.yml` — 上記DBへの接続設定＋springdoc設定
-- `src/main/java/com/tomoyuki/kondate_app/controller/HealthController.java` — `GET /health` で `{"status":"ok"}` を返す
-- `src/main/java/com/tomoyuki/kondate_app/config/SecurityConfig.java` — `/health` と Swagger UI だけ認証なしで通す最小設定
-
-## なぜ SecurityConfig が要るか
-
-Spring Initializr で Spring Security を入れると、デフォルトでは全エンドポイントが
-認証必須になり、`GET /health` がログイン画面へリダイレクトされて起動確認で詰まる。
-この設定を入れておけば `/health` と `/swagger-ui.html` はそのまま開ける。
-JWT 本体の実装は W3 以降で、このファイルに足していく。
+- `src/main/java/com/tomoyuki/kondate_app/controller/AnalysisController.java` — 解析API。空ファイル・画像以外は400
+- `src/main/java/com/tomoyuki/kondate_app/service/` — 解析サービスのインターフェースとモック実装
+- `src/main/java/com/tomoyuki/kondate_app/dto/` — 解析結果のレスポンス型
+- `src/main/java/com/tomoyuki/kondate_app/controller/HealthController.java` — `GET /health`
+- `src/main/java/com/tomoyuki/kondate_app/config/SecurityConfig.java` — ログインなしMVPの最小設定
+- `src/main/resources/application.yml` — アップロード上限と解析プロバイダ設定
+- `docker-compose.yml` — 旧設計（献立登録・履歴）用のPostgreSQL。現MVPでは未使用
 
 ## 起動確認
 
+DBは不要。そのまま起動できる。
+
 ```bash
-docker compose up -d
-docker compose ps        # db が healthy になればOK
-./mvnw spring-boot:run   # 別ターミナルで
-curl http://localhost:8080/health   # {"status":"ok"} が返ればW2の土台完成
+./mvnw test             # テスト
+./mvnw spring-boot:run  # 起動（別ターミナルで以下を実行）
+curl http://localhost:8080/health
+curl -F "image=@fridge.jpg" http://localhost:8080/api/analyses
 ```
+
+`fridge.jpg` は手元の適当な画像ファイルに置き換える。モックなので中身は問わない。
 
 ## コミットメッセージ規約
 
