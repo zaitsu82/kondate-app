@@ -7,8 +7,9 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * W2時点の最小構成。/health と Swagger UI だけ認証なしで通し、それ以外は認証必須。
- * JWT発行・検証の実装はW3以降でここに足す。
+ * ログインなしMVPの最小構成。/health、解析API、Swagger UI は認証なしで通し、
+ * それ以外は認証必須のまま閉じておく。
+ * API保護は簡易キー（X-App-Key）と回数制限で、AI実接続（W4）の前に足す。
  */
 @Configuration
 public class SecurityConfig {
@@ -20,8 +21,8 @@ public class SecurityConfig {
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/health", "/swagger-ui.html", "/swagger-ui/**",
-                        "/v3/api-docs/**")
+                .requestMatchers("/", "/index.html", "/health", "/api/analyses", "/swagger-ui.html",
+                        "/swagger-ui/**", "/v3/api-docs/**")
                     .permitAll()
                 .anyRequest().authenticated());
         return http.build();
