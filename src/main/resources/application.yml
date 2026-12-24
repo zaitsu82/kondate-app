@@ -1,14 +1,16 @@
 spring:
   application:
     name: kondate-app
-  datasource:
-    url: jdbc:postgresql://localhost:5432/kondate_app
-    username: app
-    password: app
-  jpa:
-    hibernate:
-      ddl-auto: update
-    open-in-view: false
+  servlet:
+    multipart:
+      # 冷蔵庫写真はスマホ撮影を想定。大きすぎるアップロードはここで弾く
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+# 解析プロバイダ。W3はモック、W4でAI実接続に切り替える
+app:
+  analysis:
+    provider: mock
 
 springdoc:
   swagger-ui:
