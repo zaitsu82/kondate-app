@@ -7,10 +7,16 @@ spring:
       max-file-size: 10MB
       max-request-size: 10MB
 
-# 解析プロバイダ。W3はモック、W4でAI実接続に切り替える
+# 解析プロバイダ。mock（固定応答）/ gemini（AI実接続）を切り替える
 app:
   analysis:
-    provider: mock
+    provider: ${ANALYSIS_PROVIDER:mock}
+  gemini:
+    # APIキーは環境変数から読む。コードや設定ファイルに直接書かない
+    api-key: ${GEMINI_API_KEY:}
+    # 安価なFlash系。モデル名が変わったらここ（または環境変数 GEMINI_MODEL）で差し替える
+    model: ${GEMINI_MODEL:gemini-2.5-flash}
+    timeout-seconds: 60
 
 springdoc:
   swagger-ui:
