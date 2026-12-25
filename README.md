@@ -14,18 +14,38 @@
 | POST | `/api/analyses` | 冷蔵庫写真（multipart、フィールド名 `image`）→ 材料とレシピ候補2〜3件を返す |
 | GET | `/health` | ヘルスチェック。`{"status":"ok"}` を返す |
 
-解析は `RecipeAnalysisService` インターフェースに分離してあり、現在はモック実装
-（`MockRecipeAnalysisService`、固定の結果を返す）。AI実接続は次フェーズで、
-`app.analysis.provider` プロパティで実装を切り替える想定。
+解析は `RecipeAnalysisService` インターフェースに分離してあり、
+`app.analysis.provider`（環境変数 `ANALYSIS_PROVIDER`）で切り替える。
+
+- `mock`（デフォルト）：`MockRecipeAnalysisService` が固定の結果を返す。キー不要
+- `gemini`：`GeminiRecipeAnalysisService` が Gemini API で冷蔵庫写真を実際に解析する
+
+## Gemini実接続の試し方
+
+1. Google AI Studio（https://aistudio.google.com/apikey）でAPIキーを取得する
+2. キーを環境変数に設定して、providerを切り替えて起動する（キーはコードに書かない）
+
+```bash
+export GEMINI_API_KEY=取得したキー
+export ANALYSIS_PROVIDER=gemini
+./mvnw spring-boot:run
+```
+
+3. ブラウザで http://localhost:8080/ を開き、冷蔵庫の写真を選んで提案してもらう
+
+- モデルは `app.gemini.model`（環境変数 `GEMINI_MODEL`、デフォルト `gemini-2.5-flash`）。
+  モデル名が変わったらここで差し替える
+- `GEMINI_API_KEY` 未設定のまま `gemini` にすると、解析時にエラーが返る
+- モックに戻すときは `ANALYSIS_PROVIDER` を外す（または `mock` にする）だけ
 
 ## 中身
 
 - `src/main/java/com/tomoyuki/kondate_app/controller/AnalysisController.java` — 解析API。空ファイル・画像以外は400
-- `src/main/java/com/tomoyuki/kondate_app/service/` — 解析サービスのインターフェースとモック実装
+- `src/main/java/com/tomoyuki/kondate_app/service/` — 解析サービスのインターフェース、モック実装、Gemini実接続実装
 - `src/main/java/com/tomoyuki/kondate_app/dto/` — 解析結果のレスポンス型
 - `src/main/java/com/tomoyuki/kondate_app/controller/HealthController.java` — `GET /health`
 - `src/main/java/com/tomoyuki/kondate_app/config/SecurityConfig.java` — ログインなしMVPの最小設定
-- `src/main/resources/application.yml` — アップロード上限と解析プロバイダ設定
+- `src/main/resources/application.yml` — アップロード上限、解析プロバイダ、Gemini設定（キーは環境変数）
 - `docker-compose.yml` — 旧設計（献立登録・履歴）用のPostgreSQL。現MVPでは未使用
 
 ## 起動確認
