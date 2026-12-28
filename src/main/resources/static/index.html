@@ -82,7 +82,10 @@ $('analyze').addEventListener('click', async () => {
   try {
     const form = new FormData();
     form.append('image', file);
-    const res = await fetch('/api/analyses', { method: 'POST', body: form });
+    // URLの ?key=... を簡易キーとして送る（APP_KEY設定時のみサーバー側で必須）
+    const key = new URLSearchParams(location.search).get('key');
+    const headers = key ? { 'X-App-Key': key } : {};
+    const res = await fetch('/api/analyses', { method: 'POST', body: form, headers });
     if (!res.ok) throw new Error('解析に失敗しました（' + res.status + '）');
     render(await res.json());
     $('status').textContent = '';

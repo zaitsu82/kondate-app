@@ -17,8 +17,8 @@ import com.tomoyuki.kondate_app.service.RecipeAnalysisService;
 /**
  * 冷蔵庫写真の解析API。ログインなし・保存なしのステートレス構成。
  *
- * <p>簡易キー（X-App-Key）と回数制限によるAPI保護は、AI実接続（W4）の
- * 前にここへ足す。W3骨格ではモック応答で疎通確認までを行う。
+ * <p>簡易キー（X-App-Key）と回数制限によるAPI保護は
+ * {@code AnalysisProtectionFilter} が担う。
  */
 @RestController
 @RequestMapping("/api/analyses")

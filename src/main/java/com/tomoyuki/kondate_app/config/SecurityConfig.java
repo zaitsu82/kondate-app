@@ -9,7 +9,7 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * ログインなしMVPの最小構成。/health、解析API、Swagger UI は認証なしで通し、
  * それ以外は認証必須のまま閉じておく。
- * API保護は簡易キー（X-App-Key）と回数制限で、AI実接続（W4）の前に足す。
+ * API保護は簡易キー（X-App-Key）と回数制限（AnalysisProtectionFilter）で行う。
  */
 @Configuration
 public class SecurityConfig {

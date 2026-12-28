@@ -38,6 +38,21 @@ export ANALYSIS_PROVIDER=gemini
 - `GEMINI_API_KEY` 未設定のまま `gemini` にすると、解析時にエラーが返る
 - モックに戻すときは `ANALYSIS_PROVIDER` を外す（または `mock` にする）だけ
 
+## API保護（簡易キーと回数制限）
+
+公開するときは、環境変数 `APP_KEY` に任意の文字列を設定する。
+設定した場合のみ `POST /api/analyses` に `X-App-Key` ヘッダーが必須になり、
+不一致は401を返す。未設定なら認証なし（ローカル開発用）。
+
+```bash
+export APP_KEY=<自分で決めた文字列>
+```
+
+- 静的ページは URL の `?key=...` を `X-App-Key` として送るので、
+  夫婦で共有するURLは `https://<公開URL>/?key=<APP_KEYの値>` の形にする
+- 回数制限：IP単位で1日あたり `ANALYSIS_DAILY_LIMIT` 回（デフォルト20）まで。
+  超過は429。カウンタはインメモリで再起動時にリセットされる
+
 ## 中身
 
 - `src/main/java/com/tomoyuki/kondate_app/controller/AnalysisController.java` — 解析API。空ファイル・画像以外は400
@@ -45,6 +60,7 @@ export ANALYSIS_PROVIDER=gemini
 - `src/main/java/com/tomoyuki/kondate_app/dto/` — 解析結果のレスポンス型
 - `src/main/java/com/tomoyuki/kondate_app/controller/HealthController.java` — `GET /health`
 - `src/main/java/com/tomoyuki/kondate_app/config/SecurityConfig.java` — ログインなしMVPの最小設定
+- `src/main/java/com/tomoyuki/kondate_app/security/` — 簡易キー（X-App-Key）とIP単位の日次回数制限
 - `src/main/resources/application.yml` — アップロード上限、解析プロバイダ、Gemini設定（キーは環境変数）
 - `docker-compose.yml` — 旧設計（献立登録・履歴）用のPostgreSQL。現MVPでは未使用
 
