@@ -12,8 +12,11 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.tomoyuki.kondate_app.dto.AnalysisResponse;
@@ -32,6 +35,8 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 @ConditionalOnProperty(name = "app.analysis.provider", havingValue = "gemini")
 public class GeminiRecipeAnalysisService implements RecipeAnalysisService {
+
+    private static final Logger log = LoggerFactory.getLogger(GeminiRecipeAnalysisService.class);
 
     static final String BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
 
@@ -98,7 +103,14 @@ public class GeminiRecipeAnalysisService implements RecipeAnalysisService {
                     .body(buildRequest(imageBytes, contentType))
                     .retrieve()
                     .body(String.class);
+        } catch (RestClientResponseException e) {
+            // APIキーはヘッダーで送っているため、ステータスとボディだけ出しても漏れない
+            log.error("Gemini APIがエラーを返しました: status={}, body={}",
+                    e.getStatusCode(), e.getResponseBodyAsString());
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "AI解析に失敗しました。時間をおいて再試行してください", e);
         } catch (RestClientException e) {
+            log.error("Gemini APIへの接続に失敗しました", e);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "AI解析に失敗しました。時間をおいて再試行してください", e);
         }
@@ -155,6 +167,7 @@ public class GeminiRecipeAnalysisService implements RecipeAnalysisService {
         } catch (ResponseStatusException e) {
             throw e;
         } catch (Exception e) {
+            log.error("Geminiの応答を読み取れませんでした: body={}", responseBody, e);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
                     "AIの応答を読み取れませんでした。再試行してください", e);
         }
