@@ -1,3 +1,7 @@
+server:
+  # Cloud Run等がPORT環境変数で指定する。ローカルは8080
+  port: ${PORT:8080}
+
 spring:
   config:
     # ローカル起動時はプロジェクト直下の .env から環境変数を読む（無くても起動可）

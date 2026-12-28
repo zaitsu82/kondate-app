@@ -55,6 +55,47 @@ cp .env.example .env
 - 回数制限：IP単位で1日あたり `ANALYSIS_DAILY_LIMIT` 回（デフォルト20）まで。
   超過は429。カウンタはインメモリで再起動時にリセットされる
 
+## Cloud Runへのデプロイ
+
+夫婦で使う公開先はGoogle Cloud Run（使った分だけ課金、min-instances 0で
+アイドル時はほぼ無料。代わりに久しぶりのアクセスは起動待ちが数秒ある）。
+`Dockerfile`（マルチステージ）でビルドし、ポートはCloud Runが渡す
+`PORT` 環境変数を読む（`application.yml` の `server.port=${PORT:8080}`）。
+`.env` はイメージに入らない（`.dockerignore` で除外）。設定はすべて
+Cloud Runの環境変数で渡す。
+
+前提：Google Cloudプロジェクト（課金有効化済み）と `gcloud` CLI。
+
+```bash
+gcloud auth login
+gcloud config set project <プロジェクトID>
+gcloud services enable run.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com
+```
+
+デプロイ（プロジェクト直下で実行。`--source .` でCloud Buildが
+`Dockerfile` をビルドする）：
+
+```bash
+gcloud run deploy kondate-app \
+  --source . \
+  --region asia-northeast1 \
+  --allow-unauthenticated \
+  --min-instances 0 \
+  --set-env-vars ANALYSIS_PROVIDER=gemini,GEMINI_API_KEY=<GeminiのAPIキー>,APP_KEY=<自分で決めた合言葉>
+```
+
+- `--allow-unauthenticated` はURLを知っていれば誰でも開ける設定。
+  解析API自体は `APP_KEY`（簡易キー）で守るので、公開時は必ず設定する
+- 共有URLは `https://<デプロイ後に表示されるURL>/?key=<APP_KEYの値>`。
+  夫婦でブックマークしておけば入力なしで使える
+- 動作確認は `curl https://<公開URL>/health`
+- コードを更新したら同じ `gcloud run deploy` を再実行する。
+  ただし `--set-env-vars` は環境変数を丸ごと置き換えるので、
+  2回目以降は3つとも書くか、変更分だけ `--update-env-vars` を使う
+- APIキーをコマンドに直接書くとシェル履歴に残る。気になる場合は
+  Secret Managerに登録して `--set-secrets GEMINI_API_KEY=<シークレット名>:latest`
+  で渡す形に切り替える
+
 ## 中身
 
 - `src/main/java/com/tomoyuki/kondate_app/controller/AnalysisController.java` — 解析API。空ファイル・画像以外は400
@@ -64,6 +105,7 @@ cp .env.example .env
 - `src/main/java/com/tomoyuki/kondate_app/config/SecurityConfig.java` — ログインなしMVPの最小設定
 - `src/main/java/com/tomoyuki/kondate_app/security/` — 簡易キー（X-App-Key）とIP単位の日次回数制限
 - `src/main/resources/application.yml` — アップロード上限、解析プロバイダ、Gemini設定（キーは環境変数）
+- `Dockerfile` / `.dockerignore` — Cloud Runデプロイ用（マルチステージ、`.env` はイメージに入れない）
 - `docker-compose.yml` — 旧設計（献立登録・履歴）用のPostgreSQL。現MVPでは未使用
 
 ## 起動確認

@@ -1,0 +1,15 @@
+# 秘密情報はイメージに入れない（環境変数で渡す）
+.env
+.env.*
+
+# ビルド成果物・VCS・IDE
+target/
+.git/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# ローカル開発用（Cloud Runでは未使用）
+docker-compose.yml
+HELP.md
