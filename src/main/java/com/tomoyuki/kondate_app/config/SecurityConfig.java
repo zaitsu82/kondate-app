@@ -21,8 +21,10 @@ public class SecurityConfig {
             .sessionManagement(session ->
                 session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                .requestMatchers("/", "/index.html", "/health", "/api/analyses", "/swagger-ui.html",
-                        "/swagger-ui/**", "/v3/api-docs/**")
+                // /error も開ける。閉じていると例外時のエラーディスパッチが認証で弾かれ、
+                // 本来のエラー（400/415/502等）が403に化けて原因が見えなくなる
+                .requestMatchers("/", "/index.html", "/health", "/api/analyses", "/error",
+                        "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                     .permitAll()
                 .anyRequest().authenticated());
         return http.build();
