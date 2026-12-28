@@ -37,7 +37,7 @@ cp .env.example .env
 
 3. ブラウザで http://localhost:8080/ を開き、冷蔵庫の写真を選んで提案してもらう
 
-- モデルは `app.gemini.model`（環境変数 `GEMINI_MODEL`、デフォルト `gemini-2.5-flash`）。
+- モデルは `app.gemini.model`（環境変数 `GEMINI_MODEL`、デフォルト `gemini-3.5-flash-lite`）。
   モデル名が変わったらここで差し替える
 - `GEMINI_API_KEY` 未設定のまま `gemini` にすると、解析時にエラーが返る
 - モックに戻すときは `.env` の `ANALYSIS_PROVIDER=mock` にするだけ
@@ -106,6 +106,7 @@ gcloud run deploy kondate-app \
 - `src/main/java/com/tomoyuki/kondate_app/security/` — 簡易キー（X-App-Key）とIP単位の日次回数制限
 - `src/main/resources/application.yml` — アップロード上限、解析プロバイダ、Gemini設定（キーは環境変数）
 - `Dockerfile` / `.dockerignore` — Cloud Runデプロイ用（マルチステージ、`.env` はイメージに入れない）
+- `.github/workflows/ci.yml` — CI。mainへのpushとpull_requestでJDK 21（temurin）を使って `./mvnw test` を実行する
 - `docker-compose.yml` — 旧設計（献立登録・履歴）用のPostgreSQL。現MVPでは未使用
 
 ## 起動確認

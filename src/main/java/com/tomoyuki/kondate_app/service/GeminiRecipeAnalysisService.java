@@ -65,7 +65,7 @@ public class GeminiRecipeAnalysisService implements RecipeAnalysisService {
     public GeminiRecipeAnalysisService(
             ObjectMapper objectMapper,
             @Value("${app.gemini.api-key:}") String apiKey,
-            @Value("${app.gemini.model:gemini-2.5-flash}") String model,
+            @Value("${app.gemini.model:gemini-3.5-flash-lite}") String model,
             @Value("${app.gemini.timeout-seconds:60}") long timeoutSeconds) {
         this(buildRestClient(timeoutSeconds), objectMapper, apiKey, model);
     }

@@ -31,7 +31,7 @@ class GeminiRecipeAnalysisServiceTest {
     private GeminiRecipeAnalysisService serviceWith(MockRestServiceServer[] serverHolder, String apiKey) {
         RestClient.Builder builder = RestClient.builder().baseUrl(GeminiRecipeAnalysisService.BASE_URL);
         serverHolder[0] = MockRestServiceServer.bindTo(builder).build();
-        return new GeminiRecipeAnalysisService(builder.build(), objectMapper, apiKey, "gemini-2.5-flash");
+        return new GeminiRecipeAnalysisService(builder.build(), objectMapper, apiKey, "gemini-3.5-flash-lite");
     }
 
     @Test
@@ -53,7 +53,7 @@ class GeminiRecipeAnalysisServiceTest {
                                 "parts", java.util.List.of(java.util.Map.of("text", innerJson)))))));
 
         holder[0].expect(requestTo(GeminiRecipeAnalysisService.BASE_URL
-                        + "/models/gemini-2.5-flash:generateContent"))
+                        + "/models/gemini-3.5-flash-lite:generateContent"))
                 .andExpect(method(HttpMethod.POST))
                 .andExpect(header("x-goog-api-key", "test-key"))
                 .andExpect(jsonPath("$.generationConfig.responseMimeType").value("application/json"))
