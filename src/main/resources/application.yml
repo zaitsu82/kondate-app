@@ -1,4 +1,7 @@
 spring:
+  config:
+    # ローカル起動時はプロジェクト直下の .env から環境変数を読む（無くても起動可）
+    import: optional:file:.env[.properties]
   application:
     name: kondate-app
   servlet:

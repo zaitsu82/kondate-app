@@ -23,20 +23,24 @@
 ## Gemini実接続の試し方
 
 1. Google AI Studio（https://aistudio.google.com/apikey）でAPIキーを取得する
-2. キーを環境変数に設定して、providerを切り替えて起動する（キーはコードに書かない）
+2. `.env` ファイルを作ってキーとproviderを書く（キーはコードに書かない。
+   `.env` はGitに入らない）
 
 ```bash
-export GEMINI_API_KEY=取得したキー
-export ANALYSIS_PROVIDER=gemini
+cp .env.example .env
+# .env を編集: GEMINI_API_KEY=<取得したキー> / ANALYSIS_PROVIDER=gemini
 ./mvnw spring-boot:run
 ```
+
+環境変数を直接 `export` する方式でも可。`.env` が無くても起動できる
+（その場合はモック・認証なし）。
 
 3. ブラウザで http://localhost:8080/ を開き、冷蔵庫の写真を選んで提案してもらう
 
 - モデルは `app.gemini.model`（環境変数 `GEMINI_MODEL`、デフォルト `gemini-2.5-flash`）。
   モデル名が変わったらここで差し替える
 - `GEMINI_API_KEY` 未設定のまま `gemini` にすると、解析時にエラーが返る
-- モックに戻すときは `ANALYSIS_PROVIDER` を外す（または `mock` にする）だけ
+- モックに戻すときは `.env` の `ANALYSIS_PROVIDER=mock` にするだけ
 
 ## API保護（簡易キーと回数制限）
 
@@ -44,9 +48,7 @@ export ANALYSIS_PROVIDER=gemini
 設定した場合のみ `POST /api/analyses` に `X-App-Key` ヘッダーが必須になり、
 不一致は401を返す。未設定なら認証なし（ローカル開発用）。
 
-```bash
-export APP_KEY=<自分で決めた文字列>
-```
+`.env`（または環境変数）の `APP_KEY=<自分で決めた文字列>` に設定する。
 
 - 静的ページは URL の `?key=...` を `X-App-Key` として送るので、
   夫婦で共有するURLは `https://<公開URL>/?key=<APP_KEYの値>` の形にする
@@ -66,7 +68,7 @@ export APP_KEY=<自分で決めた文字列>
 
 ## 起動確認
 
-DBは不要。そのまま起動できる。
+DBは不要。そのまま起動できる。設定は `.env`（雛形は `.env.example`）から読む。
 
 ```bash
 ./mvnw test             # テスト
