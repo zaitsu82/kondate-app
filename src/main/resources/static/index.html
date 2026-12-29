@@ -18,6 +18,8 @@
   #preview { width: 100%; border-radius: 12px; display: none; margin: 12px 0; }
   .tags span { display: inline-block; background: #fdeeda; border-radius: 999px; padding: 4px 12px; margin: 3px; font-size: .9rem; }
   .missing { color: #c0392b; font-size: .9rem; }
+  .search-links { margin-top: 10px; font-size: .9rem; }
+  .search-links a { color: #e8833a; margin-right: 14px; }
   label.item { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid #eee; font-size: 1rem; }
   label.item input { width: 20px; height: 20px; }
   label.item.done span { text-decoration: line-through; color: #999; }
@@ -105,7 +107,13 @@ function render(data) {
     div.innerHTML = `<strong>${escapeHtml(r.title)}</strong>
       <p>${escapeHtml(r.description)}</p>
       <p>使う材料：${r.usedIngredients.map(escapeHtml).join('、')}</p>
-      <p class="missing">足りない材料：${r.missingIngredients.map(escapeHtml).join('、') || 'なし'}</p>`;
+      <p class="missing">足りない材料：${r.missingIngredients.map(escapeHtml).join('、') || 'なし'}</p>
+      <p class="search-links">
+        <a href="https://cookpad.com/search/${encodeURIComponent(r.title)}" target="_blank" rel="noopener">クックパッドで検索</a>
+        <a href="https://www.google.com/search?q=${encodeURIComponent(r.title + ' レシピ')}" target="_blank" rel="noopener">Googleで検索</a>
+      </p>`;
+    div.querySelectorAll('.search-links a').forEach(a =>
+      a.addEventListener('click', e => e.stopPropagation()));
     div.addEventListener('click', () => selectRecipe(r, div));
     $('recipes').appendChild(div);
     if (idx === 0) selectRecipe(r, div);

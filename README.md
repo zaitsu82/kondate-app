@@ -5,6 +5,7 @@
 
 - 技術構成：Spring Boot 4 / Java 21。フロントはまずシンプルな静的ページ1枚（React等は後で判断）
 - ブラウザで http://localhost:8080/ を開くと静的ページが表示される（写真選択→レシピ候補→買い物リスト→LINE共有）
+- レシピ候補ごとにクックパッド／Googleの検索リンクを表示する（正確な分量・手順はリンク先で確認）
 - 実装済みAPIの確認は Swagger UI（http://localhost:8080/swagger-ui.html）
 
 ## API
