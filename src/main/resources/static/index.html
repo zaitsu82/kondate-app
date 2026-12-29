@@ -23,6 +23,7 @@
   label.item { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid #eee; font-size: 1rem; }
   label.item input { width: 20px; height: 20px; }
   label.item.done span { text-decoration: line-through; color: #999; }
+  label.item .del { width: auto; margin: 0 0 0 auto; padding: 4px 10px; background: none; color: #c0392b; font-size: 1.1rem; }
   .addrow { display: flex; gap: 8px; margin-top: 12px; }
   .addrow input { flex: 1; padding: 12px; font-size: 1rem; border: 1px solid #ddd; border-radius: 10px; }
   .addrow button { width: auto; padding: 12px 18px; margin: 0; }
@@ -53,7 +54,7 @@
 
   <section id="shopping">
     <h2>買い物リスト（不足材料）</h2>
-    <p style="color:#888;font-size:.9rem;">家にあるものはチェックして外せます。</p>
+    <p style="color:#888;font-size:.9rem;">⚠️ AIの目安です。クックパッド等のレシピ材料とズレることがあるので、最終確認はレシピ側でお願いします。家にあるものはチェックして外せます。足りないものは下から追加できます。</p>
     <div class="card" id="items"></div>
     <div class="addrow">
       <input id="addInput" type="text" placeholder="材料を追加">
@@ -169,16 +170,22 @@ function selectRecipe(recipe, el) {
 function addItem(name) {
   const label = document.createElement('label');
   label.className = 'item';
-  label.innerHTML = `<input type="checkbox"><span>${escapeHtml(name)}</span>`;
+  label.innerHTML = `<input type="checkbox"><span>${escapeHtml(name)}</span><button type="button" class="del" aria-label="削除">×</button>`;
   label.querySelector('input').addEventListener('change', e =>
     label.classList.toggle('done', e.target.checked));
+  label.querySelector('.del').addEventListener('click', e => {
+    e.preventDefault();
+    label.remove();
+  });
   $('items').appendChild(label);
 }
 
-$('addBtn').addEventListener('click', () => {
+function addFromInput() {
   const v = $('addInput').value.trim();
   if (v) { addItem(v); $('addInput').value = ''; }
-});
+}
+$('addBtn').addEventListener('click', addFromInput);
+$('addInput').addEventListener('keydown', e => { if (e.key === 'Enter') addFromInput(); });
 
 function shoppingText() {
   const items = [...document.querySelectorAll('#items label.item')]
