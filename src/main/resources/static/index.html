@@ -68,6 +68,8 @@
 const $ = id => document.getElementById(id);
 let selectedRecipe = null;
 let selectedFile = null;
+let analyzing = false; // 二重送信防止（1日の上限を誤タップで消費しないため）
+let analyzedFile = null; // 解析成功した写真。同じ写真のままでは再送信させない
 
 // URLの ?key=... はlocalStorageへ移してURLから消す。
 // そのまま残すと解析リクエストのreferer等、サーバーログにキーが残るため。
@@ -90,19 +92,26 @@ function appKey() {
 
 function onPhotoSelected(e) {
   const file = e.target.files[0];
+  // 同じ写真を選び直してもchangeが発火するよう入力をリセットする
+  e.target.value = '';
   if (!file) return;
   selectedFile = file;
   $('preview').src = URL.createObjectURL(file);
   $('preview').style.display = 'block';
-  $('analyze').disabled = false;
+  // 選び直した写真は新しいFileになるので、解析済みでも活性化する
+  $('analyze').disabled = analyzing;
   $('status').textContent = '';
 }
 $('photo').addEventListener('change', onPhotoSelected);
 
 $('analyze').addEventListener('click', async () => {
   const file = selectedFile;
-  if (!file) return;
-  $('analyze').disabled = true;
+  if (!file || analyzing || file === analyzedFile) return;
+  analyzing = true;
+  const analyzeBtn = $('analyze');
+  const originalLabel = analyzeBtn.textContent;
+  analyzeBtn.disabled = true;
+  analyzeBtn.textContent = '解析中…';
   $('status').textContent = '解析中…';
   try {
     const form = new FormData();
@@ -113,11 +122,15 @@ $('analyze').addEventListener('click', async () => {
     const res = await fetch('/api/analyses', { method: 'POST', body: form, headers });
     if (!res.ok) throw new Error('解析に失敗しました（' + res.status + '）');
     render(await res.json());
-    $('status').textContent = '';
+    analyzedFile = file;
+    $('status').textContent = '解析しました。もう一度解析するには写真を選び直してください。';
   } catch (err) {
     $('status').textContent = err.message;
   } finally {
-    $('analyze').disabled = false;
+    analyzing = false;
+    // 成功後は同じ写真のままでは非活性。解析中に選び直していたら活性化する
+    analyzeBtn.disabled = selectedFile === analyzedFile;
+    analyzeBtn.textContent = originalLabel;
   }
 });
 
