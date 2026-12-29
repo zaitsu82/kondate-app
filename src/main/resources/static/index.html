@@ -35,10 +35,15 @@
   <h1>🥕 冷蔵庫AIレシピ</h1>
   <p>冷蔵庫の写真を送ると、今晩のレシピ候補と買い物リストを提案します。</p>
 
-  <label for="photo" style="display:block;text-align:center;padding:28px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;">
-    📷 冷蔵庫を撮影 / 写真を選ぶ
+  <!-- iOS Safariはcapture付きだとカメラしか開けないため、撮影用とライブラリ用に分ける -->
+  <label for="photoCamera" style="display:block;text-align:center;padding:20px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;margin-bottom:10px;">
+    📷 冷蔵庫を撮影する
   </label>
-  <input id="photo" type="file" accept="image/*" capture="environment" hidden>
+  <input id="photoCamera" type="file" accept="image/*" capture="environment" hidden>
+  <label for="photoLibrary" style="display:block;text-align:center;padding:20px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;">
+    🖼 写真ライブラリから選ぶ
+  </label>
+  <input id="photoLibrary" type="file" accept="image/*" hidden>
   <img id="preview" alt="選択した写真">
   <button id="analyze" disabled>レシピを提案してもらう</button>
   <p id="status"></p>
@@ -66,18 +71,22 @@
 <script>
 const $ = id => document.getElementById(id);
 let selectedRecipe = null;
+let selectedFile = null;
 
-$('photo').addEventListener('change', e => {
+function onPhotoSelected(e) {
   const file = e.target.files[0];
   if (!file) return;
+  selectedFile = file;
   $('preview').src = URL.createObjectURL(file);
   $('preview').style.display = 'block';
   $('analyze').disabled = false;
   $('status').textContent = '';
-});
+}
+$('photoCamera').addEventListener('change', onPhotoSelected);
+$('photoLibrary').addEventListener('change', onPhotoSelected);
 
 $('analyze').addEventListener('click', async () => {
-  const file = $('photo').files[0];
+  const file = selectedFile;
   if (!file) return;
   $('analyze').disabled = true;
   $('status').textContent = '解析中…';
