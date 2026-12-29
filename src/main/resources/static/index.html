@@ -35,15 +35,11 @@
   <h1>🥕 冷蔵庫AIレシピ</h1>
   <p>冷蔵庫の写真を送ると、今晩のレシピ候補と買い物リストを提案します。</p>
 
-  <!-- iOS Safariはcapture付きだとカメラしか開けないため、撮影用とライブラリ用に分ける -->
-  <label for="photoCamera" style="display:block;text-align:center;padding:20px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;margin-bottom:10px;">
-    📷 冷蔵庫を撮影する
+  <!-- captureなしだとiOSの純正メニューで撮影／ライブラリ選択の両方が選べる -->
+  <label for="photo" style="display:block;text-align:center;padding:20px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;">
+    📷 冷蔵庫の写真を選ぶ
   </label>
-  <input id="photoCamera" type="file" accept="image/*" capture="environment" hidden>
-  <label for="photoLibrary" style="display:block;text-align:center;padding:20px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;">
-    🖼 写真ライブラリから選ぶ
-  </label>
-  <input id="photoLibrary" type="file" accept="image/*" hidden>
+  <input id="photo" type="file" accept="image/*" hidden>
   <img id="preview" alt="選択した写真">
   <button id="analyze" disabled>レシピを提案してもらう</button>
   <p id="status"></p>
@@ -73,6 +69,25 @@ const $ = id => document.getElementById(id);
 let selectedRecipe = null;
 let selectedFile = null;
 
+// URLの ?key=... はlocalStorageへ移してURLから消す。
+// そのまま残すと解析リクエストのreferer等、サーバーログにキーが残るため。
+const APP_KEY_STORAGE_KEY = 'kondate-app-key';
+let memoryAppKey = null;
+(function captureAppKey() {
+  const params = new URLSearchParams(location.search);
+  const key = params.get('key');
+  if (!key) return;
+  memoryAppKey = key;
+  try { localStorage.setItem(APP_KEY_STORAGE_KEY, key); } catch (e) { /* 保存できない環境ではメモリ上のキーを使う */ }
+  params.delete('key');
+  const query = params.toString();
+  history.replaceState(null, '', location.pathname + (query ? '?' + query : '') + location.hash);
+})();
+function appKey() {
+  try { return localStorage.getItem(APP_KEY_STORAGE_KEY) || memoryAppKey; }
+  catch (e) { return memoryAppKey; }
+}
+
 function onPhotoSelected(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -82,8 +97,7 @@ function onPhotoSelected(e) {
   $('analyze').disabled = false;
   $('status').textContent = '';
 }
-$('photoCamera').addEventListener('change', onPhotoSelected);
-$('photoLibrary').addEventListener('change', onPhotoSelected);
+$('photo').addEventListener('change', onPhotoSelected);
 
 $('analyze').addEventListener('click', async () => {
   const file = selectedFile;
@@ -93,8 +107,8 @@ $('analyze').addEventListener('click', async () => {
   try {
     const form = new FormData();
     form.append('image', file);
-    // URLの ?key=... を簡易キーとして送る（APP_KEY設定時のみサーバー側で必須）
-    const key = new URLSearchParams(location.search).get('key');
+    // 簡易キーはlocalStorageから読んでヘッダーで送る（URLには載せない）
+    const key = appKey();
     const headers = key ? { 'X-App-Key': key } : {};
     const res = await fetch('/api/analyses', { method: 'POST', body: form, headers });
     if (!res.ok) throw new Error('解析に失敗しました（' + res.status + '）');

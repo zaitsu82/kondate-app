@@ -51,8 +51,15 @@ cp .env.example .env
 
 `.env`（または環境変数）の `APP_KEY=<自分で決めた文字列>` に設定する。
 
-- 静的ページは URL の `?key=...` を `X-App-Key` として送るので、
-  夫婦で共有するURLは `https://<公開URL>/?key=<APP_KEYの値>` の形にする
+- 静的ページは初回に URL の `?key=...` を読み取ってブラウザの
+  localStorage に保存し、URLからは即座に消す。以降は localStorage の値を
+  `X-App-Key` ヘッダーで送るので、夫婦で共有するURLは
+  `https://<公開URL>/?key=<APP_KEYの値>` の形にし、初回だけそのURLで
+  開けば次回からは `?key=` なしのURLで使える（ブラウザのデータを消すと
+  再度 `?key=` 付きURLで開き直す必要がある）。URLにキーを残し続けると
+  解析リクエストの referer 等、サーバーログにキーが残るためこの形にしている。
+  ただし初回アクセス時のリクエストURL自体はログに残り得るので、キーが
+  漏れた疑いがある場合は `APP_KEY` を変更して再デプロイする
 - 回数制限：IP単位で1日あたり `ANALYSIS_DAILY_LIMIT` 回（デフォルト20）まで。
   超過は429。カウンタはインメモリで再起動時にリセットされる
 
@@ -88,7 +95,8 @@ gcloud run deploy kondate-app \
 - `--allow-unauthenticated` はURLを知っていれば誰でも開ける設定。
   解析API自体は `APP_KEY`（簡易キー）で守るので、公開時は必ず設定する
 - 共有URLは `https://<デプロイ後に表示されるURL>/?key=<APP_KEYの値>`。
-  夫婦でブックマークしておけば入力なしで使える
+  初回にこのURLで開くとキーがブラウザに保存されURLから消えるので、
+  以降は `?key=` なしのURLをブックマークして入力なしで使える
 - 動作確認は `curl https://<公開URL>/health`
 - コードを更新したら同じ `gcloud run deploy` を再実行する。
   ただし `--set-env-vars` は環境変数を丸ごと置き換えるので、
