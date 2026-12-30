@@ -31,6 +31,12 @@
   .addrow input { flex: 1; padding: 12px; font-size: 1rem; border: 1px solid #ddd; border-radius: 10px; }
   .addrow button { width: auto; padding: 12px 18px; margin: 0; }
   #status { text-align: center; color: #888; min-height: 1.4em; }
+  /* 実行中インジケーター。ボタンの文字色に追従するので解析・抽出どちらでも見える */
+  .spinner { display: inline-block; width: 1em; height: 1em; margin-right: .5em; vertical-align: -.15em;
+    border: 2px solid currentColor; border-top-color: transparent; border-radius: 50%;
+    animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
   section { display: none; }
 </style>
 </head>
@@ -98,6 +104,16 @@ function appKey() {
   catch (e) { return memoryAppKey; }
 }
 
+// 実行中はボタンにぐるぐる回るスピナーを出す（混雑時の自動再試行で少し待つことがあるため）
+function setBusy(btn, label) {
+  btn.innerHTML = '<span class="spinner" aria-hidden="true"></span>' + label;
+  btn.setAttribute('aria-busy', 'true');
+}
+function clearBusy(btn, label) {
+  btn.textContent = label;
+  btn.removeAttribute('aria-busy');
+}
+
 function onPhotoSelected(e) {
   const files = [...e.target.files];
   // 同じ写真を選び直してもchangeが発火するよう入力をリセットする
@@ -163,8 +179,8 @@ $('analyze').addEventListener('click', async () => {
   const analyzeBtn = $('analyze');
   const originalLabel = analyzeBtn.textContent;
   analyzeBtn.disabled = true;
-  analyzeBtn.textContent = '解析中…';
-  $('status').textContent = '解析中…';
+  setBusy(analyzeBtn, '解析中…');
+  $('status').innerHTML = '<span class="spinner" aria-hidden="true"></span>解析中…（混雑時は自動で再試行します）';
   try {
     const form = new FormData();
     files.forEach(file => form.append('image', file));
@@ -181,7 +197,7 @@ $('analyze').addEventListener('click', async () => {
   } finally {
     analyzing = false;
     // 成功後は同じ組み合わせのままでは非活性。解析中に追加・削除していたら活性化する
-    analyzeBtn.textContent = originalLabel;
+    clearBusy(analyzeBtn, originalLabel);
     updateAnalyzeButton();
   }
 });
@@ -246,7 +262,7 @@ async function addFromPaste() {
   const pasteBtn = $('pasteBtn');
   const originalLabel = pasteBtn.textContent;
   pasteBtn.disabled = true;
-  pasteBtn.textContent = '材料を抽出中…';
+  setBusy(pasteBtn, '材料を抽出中…');
   try {
     // 材料名だけをAIに抽出してもらう（分量・見出し・人数は落ちる）
     const key = appKey();
@@ -271,7 +287,7 @@ async function addFromPaste() {
   } finally {
     extracting = false;
     pasteBtn.disabled = false;
-    pasteBtn.textContent = originalLabel;
+    clearBusy(pasteBtn, originalLabel);
   }
 }
 $('pasteBtn').addEventListener('click', addFromPaste);

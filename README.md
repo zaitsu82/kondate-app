@@ -45,6 +45,10 @@ cp .env.example .env
 - モデルは `app.gemini.model`（環境変数 `GEMINI_MODEL`、デフォルト `gemini-3.5-flash-lite`）。
   モデル名が変わったらここで差し替える
 - `GEMINI_API_KEY` 未設定のまま `gemini` にすると、解析時にエラーが返る
+- Geminiが混雑（503）やレート制限（429）を返したときは、写真解析・材料抽出とも
+  指数バックオフ（既定1秒→2秒→4秒）で最大3回まで自動で再試行する
+  （環境変数 `GEMINI_RETRY_MAX_RETRIES` / `GEMINI_RETRY_INITIAL_BACKOFF_MS` で変更可）。
+  それ以外のエラーや、再試行しても駄目な場合は502を返す
 - モックに戻すときは `.env` の `ANALYSIS_PROVIDER=mock` にするだけ
 
 ## API保護（簡易キーと回数制限）

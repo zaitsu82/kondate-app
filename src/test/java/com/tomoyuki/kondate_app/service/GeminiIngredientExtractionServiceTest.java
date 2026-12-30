@@ -7,8 +7,10 @@ import static org.springframework.test.web.client.match.MockRestRequestMatchers.
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withServerError;
+import static org.springframework.test.web.client.response.MockRestResponseCreators.withStatus;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess;
 
+import java.time.Duration;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
@@ -35,6 +37,23 @@ class GeminiIngredientExtractionServiceTest {
         serverHolder[0] = MockRestServiceServer.bindTo(builder).build();
         return new GeminiIngredientExtractionService(
                 builder.build(), objectMapper, apiKey, "gemini-3.5-flash-lite");
+    }
+
+    /** リトライ待機を0にして、待たずに再試行を検証できるサービス。 */
+    private GeminiIngredientExtractionService retryServiceWith(MockRestServiceServer[] serverHolder) {
+        RestClient.Builder builder = RestClient.builder()
+                .baseUrl(GeminiIngredientExtractionService.BASE_URL);
+        serverHolder[0] = MockRestServiceServer.bindTo(builder).build();
+        return new GeminiIngredientExtractionService(builder.build(), objectMapper, "test-key",
+                "gemini-3.5-flash-lite", 3, Duration.ZERO);
+    }
+
+    private String successResponse() {
+        String innerJson = "{\"ingredients\":[\"牛乳\"]}";
+        return objectMapper.writeValueAsString(java.util.Map.of(
+                "candidates", java.util.List.of(java.util.Map.of(
+                        "content", java.util.Map.of(
+                                "parts", java.util.List.of(java.util.Map.of("text", innerJson)))))));
     }
 
     @Test
@@ -90,5 +109,35 @@ class GeminiIngredientExtractionServiceTest {
                 .isInstanceOf(ResponseStatusException.class)
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.BAD_GATEWAY));
+    }
+
+    @Test
+    void 混雑503なら再試行して成功する() {
+        MockRestServiceServer[] holder = new MockRestServiceServer[1];
+        GeminiIngredientExtractionService service = retryServiceWith(holder);
+        holder[0].expect(requestTo(org.hamcrest.Matchers.containsString(":generateContent")))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        holder[0].expect(requestTo(org.hamcrest.Matchers.containsString(":generateContent")))
+                .andRespond(withSuccess(successResponse(), MediaType.APPLICATION_JSON));
+
+        assertThat(service.extract("牛乳\n200CC")).containsExactly("牛乳");
+        holder[0].verify();
+    }
+
+    @Test
+    void 再試行上限まで429なら502になる() {
+        MockRestServiceServer[] holder = new MockRestServiceServer[1];
+        GeminiIngredientExtractionService service = retryServiceWith(holder);
+        // 初回＋再試行3回＝4回とも429
+        for (int i = 0; i < 4; i++) {
+            holder[0].expect(requestTo(org.hamcrest.Matchers.containsString(":generateContent")))
+                    .andRespond(withStatus(HttpStatus.TOO_MANY_REQUESTS));
+        }
+
+        assertThatThrownBy(() -> service.extract("牛乳\n200CC"))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_GATEWAY));
+        holder[0].verify();
     }
 }

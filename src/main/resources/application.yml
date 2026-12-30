@@ -35,6 +35,12 @@ app:
     # 安価なFlash系。モデル名が変わったらここ（または環境変数 GEMINI_MODEL）で差し替える
     model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
     timeout-seconds: 60
+    retry:
+      # 混雑（503）・レート制限（429）のとき指数バックオフで再試行する上限回数
+      # （初回を含めると最大 max-retries + 1 回呼ぶ）。それ以外のエラーは即502
+      max-retries: ${GEMINI_RETRY_MAX_RETRIES:3}
+      # 最初の待機時間（ミリ秒）。以降は2倍ずつ（既定なら1秒→2秒→4秒）
+      initial-backoff-ms: ${GEMINI_RETRY_INITIAL_BACKOFF_MS:1000}
 
 springdoc:
   swagger-ui:

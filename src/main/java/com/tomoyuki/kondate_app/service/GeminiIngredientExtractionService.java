@@ -15,8 +15,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientException;
-import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.tomoyuki.kondate_app.dto.IngredientExtractResponse;
@@ -62,23 +60,36 @@ public class GeminiIngredientExtractionService implements IngredientExtractionSe
     private final ObjectMapper objectMapper;
     private final String apiKey;
     private final String model;
+    private final int maxRetries;
+    private final Duration initialBackoff;
 
     @Autowired
     public GeminiIngredientExtractionService(
             ObjectMapper objectMapper,
             @Value("${app.gemini.api-key:}") String apiKey,
             @Value("${app.gemini.model:gemini-3.5-flash-lite}") String model,
-            @Value("${app.gemini.timeout-seconds:60}") long timeoutSeconds) {
-        this(buildRestClient(timeoutSeconds), objectMapper, apiKey, model);
+            @Value("${app.gemini.timeout-seconds:60}") long timeoutSeconds,
+            @Value("${app.gemini.retry.max-retries:3}") int maxRetries,
+            @Value("${app.gemini.retry.initial-backoff-ms:1000}") long initialBackoffMs) {
+        this(buildRestClient(timeoutSeconds), objectMapper, apiKey, model,
+                maxRetries, Duration.ofMillis(initialBackoffMs));
     }
 
     /** テスト用：RestClientを差し替えて実APIを呼ばずに検証できるようにする。 */
     GeminiIngredientExtractionService(RestClient restClient, ObjectMapper objectMapper,
             String apiKey, String model) {
+        this(restClient, objectMapper, apiKey, model, 3, Duration.ofSeconds(1));
+    }
+
+    /** テスト用：リトライ回数と待機時間も差し替え、待たずに検証できるようにする。 */
+    GeminiIngredientExtractionService(RestClient restClient, ObjectMapper objectMapper, String apiKey,
+            String model, int maxRetries, Duration initialBackoff) {
         this.restClient = restClient;
         this.objectMapper = objectMapper;
         this.apiKey = apiKey;
         this.model = model;
+        this.maxRetries = maxRetries;
+        this.initialBackoff = initialBackoff;
     }
 
     private static RestClient buildRestClient(long timeoutSeconds) {
@@ -97,26 +108,16 @@ public class GeminiIngredientExtractionService implements IngredientExtractionSe
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "GEMINI_API_KEY が設定されていません。環境変数を設定して再起動してください");
         }
-        String responseBody;
-        try {
-            responseBody = restClient.post()
+        String responseBody = GeminiRetry.execute(() -> {
+            return restClient.post()
                     .uri("/models/{model}:generateContent", model)
                     .header("x-goog-api-key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(buildRequest(text))
                     .retrieve()
                     .body(String.class);
-        } catch (RestClientResponseException e) {
-            // APIキーはヘッダーで送っているため、ステータスとボディだけ出しても漏れない
-            log.error("Gemini APIがエラーを返しました: status={}, body={}",
-                    e.getStatusCode(), e.getResponseBodyAsString());
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "材料の抽出に失敗しました。時間をおいて再試行してください", e);
-        } catch (RestClientException e) {
-            log.error("Gemini APIへの接続に失敗しました", e);
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "材料の抽出に失敗しました。時間をおいて再試行してください", e);
-        }
+        }, maxRetries, initialBackoff,
+                "材料の抽出に失敗しました。時間をおいて再試行してください", log);
         return parseResponse(responseBody);
     }
 
