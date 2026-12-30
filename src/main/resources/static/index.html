@@ -63,8 +63,8 @@
       <input id="addInput" type="text" placeholder="材料を追加">
       <button id="addBtn">追加</button>
     </div>
-    <p style="color:#888;font-size:.9rem;">クックパッド等の材料欄をコピーして貼ると、1行ずつリストに追加できます。</p>
-    <textarea id="pasteInput" rows="4" placeholder="例：&#10;鶏もも肉 300g&#10;玉ねぎ 1個&#10;にんじん 1/2本" style="width:100%;padding:12px;font-size:1rem;border:1px solid #ddd;border-radius:10px;"></textarea>
+    <p style="color:#888;font-size:.9rem;">クックパッド等の材料欄をそのままコピーして貼ると、AIが分量を落として材料名だけをリストに追加します。</p>
+    <textarea id="pasteInput" rows="4" placeholder="例：&#10;材料&#10;2人分&#10;バター&#10;大１&#10;牛乳&#10;200〜250CC" style="width:100%;padding:12px;font-size:1rem;border:1px solid #ddd;border-radius:10px;"></textarea>
     <button id="pasteBtn" class="sub">貼り付けた材料をリストに追加</button>
     <button id="lineBtn">LINEで共有</button>
     <button id="copyBtn" class="sub">リストをコピー</button>
@@ -238,13 +238,41 @@ function addFromInput() {
 $('addBtn').addEventListener('click', addFromInput);
 $('addInput').addEventListener('keydown', e => { if (e.key === 'Enter') addFromInput(); });
 
-function addFromPaste() {
-  const lines = $('pasteInput').value
-    .split(/\r?\n/)
-    .map(l => l.trim())
-    .filter(l => l);
-  lines.forEach(addItem);
-  if (lines.length) $('pasteInput').value = '';
+let extracting = false; // 材料抽出の二重送信防止
+async function addFromPaste() {
+  const text = $('pasteInput').value.trim();
+  if (!text || extracting) return;
+  extracting = true;
+  const pasteBtn = $('pasteBtn');
+  const originalLabel = pasteBtn.textContent;
+  pasteBtn.disabled = true;
+  pasteBtn.textContent = '材料を抽出中…';
+  try {
+    // 材料名だけをAIに抽出してもらう（分量・見出し・人数は落ちる）
+    const key = appKey();
+    const headers = { 'Content-Type': 'application/json' };
+    if (key) headers['X-App-Key'] = key;
+    const res = await fetch('/api/ingredients/extract', {
+      method: 'POST', headers, body: JSON.stringify({ text })
+    });
+    if (!res.ok) throw new Error('extract failed: ' + res.status);
+    const data = await res.json();
+    const ingredients = (data.ingredients || []).filter(i => i && i.trim());
+    if (!ingredients.length) throw new Error('no ingredients');
+    ingredients.forEach(addItem);
+    $('pasteInput').value = '';
+    $('status').textContent = '材料を' + ingredients.length + '件リストに追加しました。';
+  } catch (err) {
+    // AI抽出に失敗したら、従来どおり1行ずつそのまま追加する（貼った内容は失わない）
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l);
+    lines.forEach(addItem);
+    if (lines.length) $('pasteInput').value = '';
+    $('status').textContent = 'AI抽出に失敗したので、貼り付け内容をそのまま追加しました。不要な行は×で消してください。';
+  } finally {
+    extracting = false;
+    pasteBtn.disabled = false;
+    pasteBtn.textContent = originalLabel;
+  }
 }
 $('pasteBtn').addEventListener('click', addFromPaste);
 

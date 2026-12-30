@@ -1,6 +1,7 @@
 package com.tomoyuki.kondate_app.security;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import org.junit.jupiter.api.Test;
@@ -15,17 +16,21 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import com.tomoyuki.kondate_app.config.SecurityConfig;
 import com.tomoyuki.kondate_app.controller.AnalysisController;
+import com.tomoyuki.kondate_app.controller.IngredientExtractController;
+import com.tomoyuki.kondate_app.service.MockIngredientExtractionService;
 import com.tomoyuki.kondate_app.service.MockRecipeAnalysisService;
 
 /**
  * APP_KEY設定時の簡易キー必須と、IP単位の日次回数制限（上限2回）の確認。
  * テスト同士でカウンタを共有しないよう、IPはテストごとに変える。
  */
-@WebMvcTest(AnalysisController.class)
-@Import({SecurityConfig.class, MockRecipeAnalysisService.class, AnalysisProtectionFilter.class})
+@WebMvcTest({AnalysisController.class, IngredientExtractController.class})
+@Import({SecurityConfig.class, MockRecipeAnalysisService.class,
+        MockIngredientExtractionService.class, AnalysisProtectionFilter.class})
 @TestPropertySource(properties = {
         "app.security.app-key=test-key",
-        "app.analysis.daily-limit=2"
+        "app.analysis.daily-limit=2",
+        "app.ingredients.daily-limit=1"
 })
 class AnalysisProtectionFilterTest {
 
@@ -61,6 +66,31 @@ class AnalysisProtectionFilterTest {
     void キーが合えば通る() throws Exception {
         mockMvc.perform(multipart("/api/analyses").file(image())
                         .header("X-App-Key", "test-key").with(fromIp("192.0.2.12")))
+                .andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder extract() {
+        return post("/api/ingredients/extract")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"text\":\"牛乳\\n200CC\"}");
+    }
+
+    @Test
+    void 材料抽出もキーなしは401になる() throws Exception {
+        mockMvc.perform(extract().with(fromIp("192.0.2.20")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 材料抽出は別枠上限で写真解析の上限を消費しない() throws Exception {
+        // 材料抽出の上限は1回。2回目は429
+        mockMvc.perform(extract().header("X-App-Key", "test-key").with(fromIp("192.0.2.21")))
+                .andExpect(status().isOk());
+        mockMvc.perform(extract().header("X-App-Key", "test-key").with(fromIp("192.0.2.21")))
+                .andExpect(status().isTooManyRequests());
+        // 同じIPでも写真解析は別枠なので通る
+        mockMvc.perform(multipart("/api/analyses").file(image())
+                        .header("X-App-Key", "test-key").with(fromIp("192.0.2.21")))
                 .andExpect(status().isOk());
     }
 

@@ -2,6 +2,7 @@ package com.tomoyuki.kondate_app;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,6 +45,16 @@ class AnalysisApiIntegrationTest {
         mockMvc.perform(multipart("/api/analyses").file(fridge).file(vegetableRoom))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.detectedIngredients").isArray());
+    }
+
+    @Test
+    void 認証なしで材料抽出APIにテキストを送れる() throws Exception {
+        mockMvc.perform(post("/api/ingredients/extract")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"材料\\n2人分\\nバター\\n大１\\n牛乳\\n200〜250CC\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.ingredients[0]").value("バター"))
+                .andExpect(jsonPath("$.ingredients[1]").value("牛乳"));
     }
 
     @Test

@@ -16,12 +16,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * 解析API（POST /api/analyses）だけを守る簡易保護。
+ * 解析API（POST /api/analyses）と材料抽出API（POST /api/ingredients/extract）を守る簡易保護。
  *
  * <ul>
  *   <li>環境変数 APP_KEY が設定されている場合のみ X-App-Key ヘッダー必須（不一致は401）。
  *       未設定なら認証なしで通す（ローカル開発を壊さない）</li>
- *   <li>IP単位で1日あたり ANALYSIS_DAILY_LIMIT 回（既定20）まで。超過は429</li>
+ *   <li>IP単位で1日あたり、写真解析は ANALYSIS_DAILY_LIMIT 回（既定20）まで。
+ *       材料抽出はテキストのみで軽いため別枠で INGREDIENT_EXTRACT_DAILY_LIMIT 回（既定50）まで。
+ *       どちらも超過は429で、材料抽出は写真解析の上限には数えない</li>
  * </ul>
  *
  * ログインなしMVPのため、公開URLを知らない人と無制限利用を防ぐのが目的。
@@ -31,19 +33,23 @@ import jakarta.servlet.http.HttpServletResponse;
 public class AnalysisProtectionFilter extends OncePerRequestFilter {
 
     private final String appKey;
-    private final DailyRateLimiter rateLimiter;
+    private final DailyRateLimiter analysisRateLimiter;
+    private final DailyRateLimiter ingredientExtractRateLimiter;
 
     public AnalysisProtectionFilter(
             @Value("${app.security.app-key:}") String appKey,
-            @Value("${app.analysis.daily-limit:20}") int dailyLimit) {
+            @Value("${app.analysis.daily-limit:20}") int dailyLimit,
+            @Value("${app.ingredients.daily-limit:50}") int ingredientExtractDailyLimit) {
         this.appKey = appKey;
-        this.rateLimiter = new DailyRateLimiter(dailyLimit);
+        this.analysisRateLimiter = new DailyRateLimiter(dailyLimit);
+        this.ingredientExtractRateLimiter = new DailyRateLimiter(ingredientExtractDailyLimit);
     }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !("POST".equals(request.getMethod())
-                && "/api/analyses".equals(request.getRequestURI()));
+                && ("/api/analyses".equals(request.getRequestURI())
+                        || "/api/ingredients/extract".equals(request.getRequestURI())));
     }
 
     @Override
@@ -53,8 +59,13 @@ public class AnalysisProtectionFilter extends OncePerRequestFilter {
             reject(response, HttpStatus.UNAUTHORIZED, "X-App-Keyが正しくありません");
             return;
         }
+        boolean ingredientExtract = "/api/ingredients/extract".equals(request.getRequestURI());
+        DailyRateLimiter rateLimiter =
+                ingredientExtract ? ingredientExtractRateLimiter : analysisRateLimiter;
         if (!rateLimiter.tryAcquire(clientIp(request))) {
-            reject(response, HttpStatus.TOO_MANY_REQUESTS, "本日の解析回数の上限に達しました");
+            reject(response, HttpStatus.TOO_MANY_REQUESTS, ingredientExtract
+                    ? "本日の材料抽出回数の上限に達しました"
+                    : "本日の解析回数の上限に達しました");
             return;
         }
         filterChain.doFilter(request, response);

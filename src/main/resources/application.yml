@@ -21,8 +21,12 @@ app:
     provider: ${ANALYSIS_PROVIDER:mock}
     # IP単位・1日あたりの解析回数上限。超過は429
     daily-limit: ${ANALYSIS_DAILY_LIMIT:20}
+  ingredients:
+    # 材料抽出（テキストのみ）は写真解析とは別枠。IP単位・1日あたりの上限。超過は429
+    daily-limit: ${INGREDIENT_EXTRACT_DAILY_LIMIT:50}
   security:
-    # 設定した場合のみ POST /api/analyses に X-App-Key ヘッダー必須（不一致は401）。
+    # 設定した場合のみ POST /api/analyses と POST /api/ingredients/extract に
+    # X-App-Key ヘッダー必須（不一致は401）。
     # 未設定なら認証なし（ローカル開発用）。実値は環境変数で渡し、コードに書かない
     app-key: ${APP_KEY:}
   gemini:

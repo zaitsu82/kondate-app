@@ -13,13 +13,17 @@
 | メソッド | パス | 内容 |
 | --- | --- | --- |
 | POST | `/api/analyses` | 冷蔵庫写真（multipart、フィールド名 `image`、複数枚可・最大5枚）→ 材料とレシピ候補2〜3件を返す |
+| POST | `/api/ingredients/extract` | 材料欄のコピーテキスト（JSON `{"text": "..."}`）→ 分量を落とした材料名リストを返す。買い物リストの貼り付け欄が使う |
 | GET | `/health` | ヘルスチェック。`{"status":"ok"}` を返す |
 
 解析は `RecipeAnalysisService` インターフェースに分離してあり、
 `app.analysis.provider`（環境変数 `ANALYSIS_PROVIDER`）で切り替える。
 
-- `mock`（デフォルト）：`MockRecipeAnalysisService` が固定の結果を返す。キー不要
-- `gemini`：`GeminiRecipeAnalysisService` が Gemini API で冷蔵庫写真を実際に解析する
+- `mock`（デフォルト）：`MockRecipeAnalysisService` が固定の結果を返す。キー不要。
+  材料抽出もモック（行分割＋分量らしい行を落とす簡易ルール）
+- `gemini`：`GeminiRecipeAnalysisService` が Gemini API で冷蔵庫写真を実際に解析する。
+  材料抽出も Gemini のテキスト解析で材料名だけを取り出す（貼り付け欄。
+  抽出に失敗した場合は画面側で1行ずつそのまま追加するフォールバックあり）
 
 ## Gemini実接続の試し方
 
@@ -46,7 +50,8 @@ cp .env.example .env
 ## API保護（簡易キーと回数制限）
 
 公開するときは、環境変数 `APP_KEY` に任意の文字列を設定する。
-設定した場合のみ `POST /api/analyses` に `X-App-Key` ヘッダーが必須になり、
+設定した場合のみ `POST /api/analyses` と `POST /api/ingredients/extract` に
+`X-App-Key` ヘッダーが必須になり、
 不一致は401を返す。未設定なら認証なし（ローカル開発用）。
 
 `.env`（または環境変数）の `APP_KEY=<自分で決めた文字列>` に設定する。
@@ -60,8 +65,10 @@ cp .env.example .env
   解析リクエストの referer 等、サーバーログにキーが残るためこの形にしている。
   ただし初回アクセス時のリクエストURL自体はログに残り得るので、キーが
   漏れた疑いがある場合は `APP_KEY` を変更して再デプロイする
-- 回数制限：IP単位で1日あたり `ANALYSIS_DAILY_LIMIT` 回（デフォルト20）まで。
-  超過は429。カウンタはインメモリで再起動時にリセットされる
+- 回数制限：IP単位で1日あたり、写真解析は `ANALYSIS_DAILY_LIMIT` 回（デフォルト20）まで。
+  材料抽出はテキストのみで軽いため別枠で `INGREDIENT_EXTRACT_DAILY_LIMIT` 回
+  （デフォルト50）までで、写真解析の上限には数えない。
+  どちらも超過は429。カウンタはインメモリで再起動時にリセットされる
 
 ## Cloud Runへのデプロイ
 
