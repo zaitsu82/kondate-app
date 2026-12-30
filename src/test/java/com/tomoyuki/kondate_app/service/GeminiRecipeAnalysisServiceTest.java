@@ -18,6 +18,7 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.tomoyuki.kondate_app.dto.AnalysisResponse;
+import com.tomoyuki.kondate_app.dto.ImageInput;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -66,6 +67,40 @@ class GeminiRecipeAnalysisServiceTest {
         assertThat(result.recipes()).hasSize(2);
         assertThat(result.recipes().get(0).title()).isEqualTo("卵とキャベツの炒め物");
         assertThat(result.recipes().get(1).missingIngredients()).containsExactly("味噌");
+        holder[0].verify();
+    }
+
+    @Test
+    void 複数枚の画像が全てGeminiへ渡る() {
+        MockRestServiceServer[] holder = new MockRestServiceServer[1];
+        GeminiRecipeAnalysisService service = serviceWith(holder, "test-key");
+        String innerJson = """
+                {"detectedIngredients":["卵","にんじん"],
+                 "recipes":[{"title":"にんじんと卵の炒め物","description":"簡単な炒め物",
+                   "usedIngredients":["卵","にんじん"],"missingIngredients":[],
+                   "steps":["切る","炒める"]},
+                  {"title":"にんじんの味噌汁","description":"定番の汁物",
+                   "usedIngredients":["にんじん"],"missingIngredients":["味噌"],
+                   "steps":["煮る","味噌を溶く"]}]}
+                """;
+        String geminiResponse = objectMapper.writeValueAsString(java.util.Map.of(
+                "candidates", java.util.List.of(java.util.Map.of(
+                        "content", java.util.Map.of(
+                                "parts", java.util.List.of(java.util.Map.of("text", innerJson)))))));
+
+        holder[0].expect(requestTo(org.hamcrest.Matchers.containsString(":generateContent")))
+                .andExpect(method(HttpMethod.POST))
+                // parts[0]=プロンプト、parts[1..]=画像が送った順に全枚並ぶ
+                .andExpect(jsonPath("$.contents[0].parts.length()").value(3))
+                .andExpect(jsonPath("$.contents[0].parts[1].inline_data.mime_type").value("image/jpeg"))
+                .andExpect(jsonPath("$.contents[0].parts[2].inline_data.mime_type").value("image/png"))
+                .andRespond(withSuccess(geminiResponse, MediaType.APPLICATION_JSON));
+
+        AnalysisResponse result = service.analyze(java.util.List.of(
+                new ImageInput(new byte[] {1, 2, 3}, "image/jpeg"),
+                new ImageInput(new byte[] {4, 5, 6}, "image/png")));
+
+        assertThat(result.detectedIngredients()).containsExactly("卵", "にんじん");
         holder[0].verify();
     }
 

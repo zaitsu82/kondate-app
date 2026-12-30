@@ -11,8 +11,9 @@ spring:
   servlet:
     multipart:
       # 冷蔵庫写真はスマホ撮影を想定。大きすぎるアップロードはここで弾く
+      # 複数枚（最大5枚）送れるため、リクエスト全体の上限は1枚分より広く取る
       max-file-size: 10MB
-      max-request-size: 10MB
+      max-request-size: 30MB
 
 # 解析プロバイダ。mock（固定応答）/ gemini（AI実接続）を切り替える
 app:

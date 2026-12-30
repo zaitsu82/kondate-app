@@ -20,6 +20,7 @@ import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.tomoyuki.kondate_app.dto.AnalysisResponse;
+import com.tomoyuki.kondate_app.dto.ImageInput;
 import com.tomoyuki.kondate_app.dto.RecipeCandidate;
 
 import tools.jackson.databind.JsonNode;
@@ -42,9 +43,9 @@ public class GeminiRecipeAnalysisService implements RecipeAnalysisService {
 
     private static final String PROMPT = """
             あなたは日本の家庭料理に詳しい献立アシスタントです。
-            添付された冷蔵庫の中身の写真を見て、次のJSONだけを返してください。説明文やコードブロックは付けないでください。
+            添付された冷蔵庫の中身の写真（冷蔵室・野菜室など複数枚の場合がある）を見て、次のJSONだけを返してください。説明文やコードブロックは付けないでください。
 
-            - detectedIngredients: 写真から確実に見える食材だけを挙げる。推測で増やさない。日本語の一般的な食材名で書く
+            - detectedIngredients: 全ての写真を合わせて、確実に見える食材だけを挙げる。同じ食材が複数の写真に写っていても1回だけ挙げる。推測で増やさない。日本語の一般的な食材名で書く
             - recipes: その食材で作れる日本の家庭料理の候補を2〜3件
               - title: 料理名
               - description: どんな料理かの短い説明（1文）
@@ -89,7 +90,7 @@ public class GeminiRecipeAnalysisService implements RecipeAnalysisService {
     }
 
     @Override
-    public AnalysisResponse analyze(byte[] imageBytes, String contentType) {
+    public AnalysisResponse analyze(List<ImageInput> images) {
         if (apiKey == null || apiKey.isBlank()) {
             throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
                     "GEMINI_API_KEY が設定されていません。環境変数を設定して再起動してください");
@@ -100,7 +101,7 @@ public class GeminiRecipeAnalysisService implements RecipeAnalysisService {
                     .uri("/models/{model}:generateContent", model)
                     .header("x-goog-api-key", apiKey)
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(buildRequest(imageBytes, contentType))
+                    .body(buildRequest(images))
                     .retrieve()
                     .body(String.class);
         } catch (RestClientResponseException e) {
@@ -117,15 +118,18 @@ public class GeminiRecipeAnalysisService implements RecipeAnalysisService {
         return parseResponse(responseBody);
     }
 
-    private Map<String, Object> buildRequest(byte[] imageBytes, String contentType) {
-        String base64 = Base64.getEncoder().encodeToString(imageBytes);
+    private Map<String, Object> buildRequest(List<ImageInput> images) {
+        // parts の先頭にプロンプト、続けて全ての画像を inline_data で並べる
+        java.util.List<Map<String, Object>> parts = new java.util.ArrayList<>();
+        parts.add(Map.of("text", PROMPT));
+        for (ImageInput image : images) {
+            parts.add(Map.of("inline_data", Map.of(
+                    "mime_type", image.contentType(),
+                    "data", Base64.getEncoder().encodeToString(image.bytes()))));
+        }
         return Map.of(
                 "contents", List.of(Map.of(
-                        "parts", List.of(
-                                Map.of("text", PROMPT),
-                                Map.of("inline_data", Map.of(
-                                        "mime_type", contentType,
-                                        "data", base64))))),
+                        "parts", parts)),
                 "generationConfig", Map.of(
                         "responseMimeType", "application/json",
                         "responseSchema", responseSchema()));

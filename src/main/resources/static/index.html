@@ -15,7 +15,10 @@
   button { display: block; width: 100%; padding: 14px; font-size: 1rem; border: none; border-radius: 10px; background: #e8833a; color: #fff; cursor: pointer; margin: 10px 0; }
   button:disabled { background: #ccc; }
   button.sub { background: #fff; color: #e8833a; border: 2px solid #e8833a; }
-  #preview { width: 100%; border-radius: 12px; display: none; margin: 12px 0; }
+  #previews { display: none; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 8px; margin: 12px 0; }
+  .thumb { position: relative; }
+  .thumb img { width: 100%; height: 110px; object-fit: cover; border-radius: 10px; display: block; }
+  .thumb button { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; padding: 0; margin: 0; border-radius: 999px; background: rgba(0,0,0,.55); color: #fff; font-size: 1rem; line-height: 1; }
   .tags span { display: inline-block; background: #fdeeda; border-radius: 999px; padding: 4px 12px; margin: 3px; font-size: .9rem; }
   .missing { color: #c0392b; font-size: .9rem; }
   .search-links { margin-top: 10px; font-size: .9rem; }
@@ -34,14 +37,14 @@
 <body>
 <main>
   <h1>🥕 冷蔵庫AIレシピ</h1>
-  <p>冷蔵庫の写真を送ると、今晩のレシピ候補と買い物リストを提案します。</p>
+  <p>冷蔵庫の写真を送ると、今晩のレシピ候補と買い物リストを提案します。野菜室など分けて撮った写真も、まとめて選べます（最大5枚）。</p>
 
   <!-- captureなしだとiOSの純正メニューで撮影／ライブラリ選択の両方が選べる -->
   <label for="photo" style="display:block;text-align:center;padding:20px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;">
-    📷 冷蔵庫の写真を選ぶ
+    📷 冷蔵庫の写真を選ぶ（複数可）
   </label>
-  <input id="photo" type="file" accept="image/*" hidden>
-  <img id="preview" alt="選択した写真">
+  <input id="photo" type="file" accept="image/*" multiple hidden>
+  <div id="previews"></div>
   <button id="analyze" disabled>レシピを提案してもらう</button>
   <p id="status"></p>
 
@@ -71,9 +74,10 @@
 <script>
 const $ = id => document.getElementById(id);
 let selectedRecipe = null;
-let selectedFile = null;
+let selectedFiles = []; // 選択中の写真（複数枚）。選び直すと追加される
 let analyzing = false; // 二重送信防止（1日の上限を誤タップで消費しないため）
-let analyzedFile = null; // 解析成功した写真。同じ写真のままでは再送信させない
+let analyzedFiles = null; // 解析成功した写真の組み合わせ。同じ組み合わせでは再送信させない
+const MAX_PHOTOS = 5;
 
 // URLの ?key=... はlocalStorageへ移してURLから消す。
 // そのまま残すと解析リクエストのreferer等、サーバーログにキーが残るため。
@@ -95,22 +99,66 @@ function appKey() {
 }
 
 function onPhotoSelected(e) {
-  const file = e.target.files[0];
+  const files = [...e.target.files];
   // 同じ写真を選び直してもchangeが発火するよう入力をリセットする
   e.target.value = '';
-  if (!file) return;
-  selectedFile = file;
-  $('preview').src = URL.createObjectURL(file);
-  $('preview').style.display = 'block';
-  // 選び直した写真は新しいFileになるので、解析済みでも活性化する
-  $('analyze').disabled = analyzing;
-  $('status').textContent = '';
+  if (!files.length) return;
+  // 冷蔵室を撮った後に野菜室を撮る、のように後から足せるよう追加方式にする。
+  // 同じ写真の二重追加は名前・サイズ・更新日時で弾く
+  let overLimit = false;
+  for (const file of files) {
+    const duplicate = selectedFiles.some(f =>
+      f.name === file.name && f.size === file.size && f.lastModified === file.lastModified);
+    if (duplicate) continue;
+    if (selectedFiles.length >= MAX_PHOTOS) { overLimit = true; continue; }
+    selectedFiles.push(file);
+  }
+  renderPreviews();
+  updateAnalyzeButton();
+  $('status').textContent = overLimit
+    ? '写真は最大' + MAX_PHOTOS + '枚までです（一部は追加されませんでした）'
+    : '';
 }
 $('photo').addEventListener('change', onPhotoSelected);
 
+function renderPreviews() {
+  const box = $('previews');
+  box.innerHTML = '';
+  selectedFiles.forEach((file, idx) => {
+    const div = document.createElement('div');
+    div.className = 'thumb';
+    const img = document.createElement('img');
+    img.src = URL.createObjectURL(file);
+    img.alt = '選択した写真' + (idx + 1);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = '×';
+    del.setAttribute('aria-label', 'この写真を外す');
+    del.addEventListener('click', () => {
+      URL.revokeObjectURL(img.src);
+      selectedFiles.splice(idx, 1);
+      renderPreviews();
+      updateAnalyzeButton();
+    });
+    div.append(img, del);
+    box.appendChild(div);
+  });
+  box.style.display = selectedFiles.length ? 'grid' : 'none';
+}
+
+// 解析済みと同じ組み合わせかどうか（Fileオブジェクトの同一性で見る）
+function sameAsAnalyzed() {
+  return analyzedFiles !== null
+    && selectedFiles.length === analyzedFiles.length
+    && selectedFiles.every((f, i) => f === analyzedFiles[i]);
+}
+function updateAnalyzeButton() {
+  $('analyze').disabled = analyzing || !selectedFiles.length || sameAsAnalyzed();
+}
+
 $('analyze').addEventListener('click', async () => {
-  const file = selectedFile;
-  if (!file || analyzing || file === analyzedFile) return;
+  const files = selectedFiles.slice();
+  if (!files.length || analyzing || sameAsAnalyzed()) return;
   analyzing = true;
   const analyzeBtn = $('analyze');
   const originalLabel = analyzeBtn.textContent;
@@ -119,22 +167,22 @@ $('analyze').addEventListener('click', async () => {
   $('status').textContent = '解析中…';
   try {
     const form = new FormData();
-    form.append('image', file);
+    files.forEach(file => form.append('image', file));
     // 簡易キーはlocalStorageから読んでヘッダーで送る（URLには載せない）
     const key = appKey();
     const headers = key ? { 'X-App-Key': key } : {};
     const res = await fetch('/api/analyses', { method: 'POST', body: form, headers });
     if (!res.ok) throw new Error('解析に失敗しました（' + res.status + '）');
     render(await res.json());
-    analyzedFile = file;
-    $('status').textContent = '解析しました。もう一度解析するには写真を選び直してください。';
+    analyzedFiles = files;
+    $('status').textContent = '解析しました。もう一度解析するには写真を追加・変更してください。';
   } catch (err) {
     $('status').textContent = err.message;
   } finally {
     analyzing = false;
-    // 成功後は同じ写真のままでは非活性。解析中に選び直していたら活性化する
-    analyzeBtn.disabled = selectedFile === analyzedFile;
+    // 成功後は同じ組み合わせのままでは非活性。解析中に追加・削除していたら活性化する
     analyzeBtn.textContent = originalLabel;
+    updateAnalyzeButton();
   }
 });
 

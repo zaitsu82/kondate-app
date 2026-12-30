@@ -42,6 +42,44 @@ class AnalysisControllerTest {
     }
 
     @Test
+    void 複数枚の画像をまとめて送れる() throws Exception {
+        MockMultipartFile fridge = new MockMultipartFile(
+                "image", "fridge.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {1, 2, 3});
+        MockMultipartFile vegetableRoom = new MockMultipartFile(
+                "image", "vegetable.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {4, 5, 6});
+        MockMultipartFile freezer = new MockMultipartFile(
+                "image", "freezer.png", MediaType.IMAGE_PNG_VALUE, new byte[] {7, 8, 9});
+
+        mockMvc.perform(multipart("/api/analyses").file(fridge).file(vegetableRoom).file(freezer))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.detectedIngredients").isArray())
+                .andExpect(jsonPath("$.recipes.length()").value(3));
+    }
+
+    @Test
+    void 複数枚の中に画像以外が混ざると400になる() throws Exception {
+        MockMultipartFile image = new MockMultipartFile(
+                "image", "fridge.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {1, 2, 3});
+        MockMultipartFile text = new MockMultipartFile(
+                "image", "memo.txt", MediaType.TEXT_PLAIN_VALUE, "hello".getBytes());
+
+        mockMvc.perform(multipart("/api/analyses").file(image).file(text))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void 上限を超える枚数は400になる() throws Exception {
+        var request = multipart("/api/analyses");
+        for (int i = 0; i < AnalysisController.MAX_IMAGES + 1; i++) {
+            request.file(new MockMultipartFile(
+                    "image", "fridge" + i + ".jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {1}));
+        }
+
+        mockMvc.perform(request)
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void 空ファイルは400になる() throws Exception {
         MockMultipartFile image = new MockMultipartFile(
                 "image", "empty.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[0]);

@@ -35,6 +35,18 @@ class AnalysisApiIntegrationTest {
     }
 
     @Test
+    void 認証なしで解析APIに複数枚の画像を送れる() throws Exception {
+        MockMultipartFile fridge = new MockMultipartFile(
+                "image", "fridge.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {1, 2, 3});
+        MockMultipartFile vegetableRoom = new MockMultipartFile(
+                "image", "vegetable.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {4, 5, 6});
+
+        mockMvc.perform(multipart("/api/analyses").file(fridge).file(vegetableRoom))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.detectedIngredients").isArray());
+    }
+
+    @Test
     void エラーページは認証なしで通る() throws Exception {
         // 実サーバーでは例外時に /error へディスパッチされる。
         // ここが認証必須だと本来のエラー（400/502等）が403に化ける。

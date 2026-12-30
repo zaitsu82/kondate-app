@@ -12,7 +12,7 @@
 
 | メソッド | パス | 内容 |
 | --- | --- | --- |
-| POST | `/api/analyses` | 冷蔵庫写真（multipart、フィールド名 `image`）→ 材料とレシピ候補2〜3件を返す |
+| POST | `/api/analyses` | 冷蔵庫写真（multipart、フィールド名 `image`、複数枚可・最大5枚）→ 材料とレシピ候補2〜3件を返す |
 | GET | `/health` | ヘルスチェック。`{"status":"ok"}` を返す |
 
 解析は `RecipeAnalysisService` インターフェースに分離してあり、

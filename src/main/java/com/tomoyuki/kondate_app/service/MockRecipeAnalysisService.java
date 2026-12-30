@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import com.tomoyuki.kondate_app.dto.AnalysisResponse;
+import com.tomoyuki.kondate_app.dto.ImageInput;
 import com.tomoyuki.kondate_app.dto.RecipeCandidate;
 
 /**
@@ -19,7 +20,7 @@ import com.tomoyuki.kondate_app.dto.RecipeCandidate;
 public class MockRecipeAnalysisService implements RecipeAnalysisService {
 
     @Override
-    public AnalysisResponse analyze(byte[] imageBytes, String contentType) {
+    public AnalysisResponse analyze(List<ImageInput> images) {
         return new AnalysisResponse(
                 List.of("卵", "キャベツ", "豚こま肉", "玉ねぎ", "にんじん"),
                 List.of(
