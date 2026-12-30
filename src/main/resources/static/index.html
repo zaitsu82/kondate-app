@@ -60,6 +60,9 @@
       <input id="addInput" type="text" placeholder="材料を追加">
       <button id="addBtn">追加</button>
     </div>
+    <p style="color:#888;font-size:.9rem;">クックパッド等の材料欄をコピーして貼ると、1行ずつリストに追加できます。</p>
+    <textarea id="pasteInput" rows="4" placeholder="例：&#10;鶏もも肉 300g&#10;玉ねぎ 1個&#10;にんじん 1/2本" style="width:100%;padding:12px;font-size:1rem;border:1px solid #ddd;border-radius:10px;"></textarea>
+    <button id="pasteBtn" class="sub">貼り付けた材料をリストに追加</button>
     <button id="lineBtn">LINEで共有</button>
     <button id="copyBtn" class="sub">リストをコピー</button>
   </section>
@@ -186,6 +189,16 @@ function addFromInput() {
 }
 $('addBtn').addEventListener('click', addFromInput);
 $('addInput').addEventListener('keydown', e => { if (e.key === 'Enter') addFromInput(); });
+
+function addFromPaste() {
+  const lines = $('pasteInput').value
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l);
+  lines.forEach(addItem);
+  if (lines.length) $('pasteInput').value = '';
+}
+$('pasteBtn').addEventListener('click', addFromPaste);
 
 function shoppingText() {
   const items = [...document.querySelectorAll('#items label.item')]
