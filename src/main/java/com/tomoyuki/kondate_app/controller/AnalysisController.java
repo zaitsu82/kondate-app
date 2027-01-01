@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.tomoyuki.kondate_app.dto.AnalysisResponse;
 import com.tomoyuki.kondate_app.dto.ImageInput;
+import com.tomoyuki.kondate_app.dto.WeeklyMenuResponse;
 import com.tomoyuki.kondate_app.service.RecipeAnalysisService;
 
 /**
@@ -43,6 +44,21 @@ public class AnalysisController {
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public AnalysisResponse analyze(
             @RequestParam(value = "image", required = false) List<MultipartFile> images) {
+        return recipeAnalysisService.analyze(toInputs(images));
+    }
+
+    /**
+     * 1週間分の夜ご飯献立。写真の送り方は解析APIと同じ（複数枚可・最大5枚）。
+     * 簡易キーと回数制限は写真解析と同じ枠で数える（AnalysisProtectionFilter）。
+     */
+    @PostMapping(value = "/weekly", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public WeeklyMenuResponse analyzeWeekly(
+            @RequestParam(value = "image", required = false) List<MultipartFile> images) {
+        return recipeAnalysisService.analyzeWeekly(toInputs(images));
+    }
+
+    /** アップロードされた写真を検証して解析用入力に変換する。 */
+    private List<ImageInput> toInputs(List<MultipartFile> images) {
         if (images == null || images.isEmpty()) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "画像ファイルが空です");
         }
@@ -65,6 +81,6 @@ public class AnalysisController {
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "画像を読み取れませんでした", e);
             }
         }
-        return recipeAnalysisService.analyze(inputs);
+        return inputs;
     }
 }

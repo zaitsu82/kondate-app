@@ -23,7 +23,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 // /error も開ける。閉じていると例外時のエラーディスパッチが認証で弾かれ、
                 // 本来のエラー（400/415/502等）が403に化けて原因が見えなくなる
-                .requestMatchers("/", "/index.html", "/health", "/api/analyses",
+                .requestMatchers("/", "/index.html", "/health", "/api/analyses", "/api/analyses/weekly",
                         "/api/ingredients/extract", "/error",
                         "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**")
                     .permitAll()

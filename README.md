@@ -1,6 +1,8 @@
 # kondate-app
 
 冷蔵庫の写真を送るとAIがレシピ候補と不足材料を提案する、夫婦向け献立アプリのバックエンドAPI。
+今晩の候補に加えて、食材ロスを極力無くす1週間分の夜ご飯献立（傷みやすい食材から使う順番、
+食材の使い回し、買い足し最小化）も提案できる。
 ログインなし・DBなし・ステートレスで、写真も解析結果も保存しない。
 
 - 技術構成：Spring Boot 4 / Java 21。フロントはまずシンプルな静的ページ1枚（React等は後で判断）
@@ -13,6 +15,7 @@
 | メソッド | パス | 内容 |
 | --- | --- | --- |
 | POST | `/api/analyses` | 冷蔵庫写真（multipart、フィールド名 `image`、複数枚可・最大5枚）→ 材料とレシピ候補2〜3件を返す |
+| POST | `/api/analyses/weekly` | 冷蔵庫写真（同上）→ 1週間分（7日分）の夜ご飯献立と、週分の不足材料をまとめた買い物リストを返す。簡易キー・回数制限は写真解析と同じ枠 |
 | POST | `/api/ingredients/extract` | 材料欄のコピーテキスト（JSON `{"text": "..."}`）→ 分量を落とした材料名リストを返す。買い物リストの貼り付け欄が使う |
 | GET | `/health` | ヘルスチェック。`{"status":"ok"}` を返す |
 
@@ -54,7 +57,7 @@ cp .env.example .env
 ## API保護（簡易キーと回数制限）
 
 公開するときは、環境変数 `APP_KEY` に任意の文字列を設定する。
-設定した場合のみ `POST /api/analyses` と `POST /api/ingredients/extract` に
+設定した場合のみ `POST /api/analyses`、`POST /api/analyses/weekly`、`POST /api/ingredients/extract` に
 `X-App-Key` ヘッダーが必須になり、
 不一致は401を返す。未設定なら認証なし（ローカル開発用）。
 

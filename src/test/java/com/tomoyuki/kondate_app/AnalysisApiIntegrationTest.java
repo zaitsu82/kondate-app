@@ -64,4 +64,15 @@ class AnalysisApiIntegrationTest {
         mockMvc.perform(get("/error"))
                 .andExpect(status().isInternalServerError());
     }
+
+    @Test
+    void 認証なしで一週間献立APIに画像を送れる() throws Exception {
+        MockMultipartFile image = new MockMultipartFile(
+                "image", "fridge.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {1, 2, 3});
+
+        mockMvc.perform(multipart("/api/analyses/weekly").file(image))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.days.length()").value(7))
+                .andExpect(jsonPath("$.shoppingList").isArray());
+    }
 }

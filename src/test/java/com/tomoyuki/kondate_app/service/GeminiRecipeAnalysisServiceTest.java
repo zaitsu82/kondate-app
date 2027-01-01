@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.tomoyuki.kondate_app.dto.AnalysisResponse;
 import com.tomoyuki.kondate_app.dto.ImageInput;
+import com.tomoyuki.kondate_app.dto.WeeklyMenuResponse;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -53,6 +54,26 @@ class GeminiRecipeAnalysisServiceTest {
                    "usedIngredients":["卵"],"missingIngredients":[],
                    "steps":["焼く"]}]}
                 """;
+        return objectMapper.writeValueAsString(java.util.Map.of(
+                "candidates", java.util.List.of(java.util.Map.of(
+                        "content", java.util.Map.of(
+                                "parts", java.util.List.of(java.util.Map.of("text", innerJson)))))));
+    }
+
+    private String weeklySuccessResponse() {
+        StringBuilder days = new StringBuilder();
+        for (int day = 1; day <= 7; day++) {
+            if (day > 1) days.append(",");
+            // 味噌は2日分に登場させ、買い物リストで重複が落ちることを確認する
+            String missing = day <= 2 ? "[\"味噌\"]" : "[\"材料" + day + "\"]";
+            days.append("{\"day\":").append(day)
+                    .append(",\"title\":\"献立").append(day).append("\"")
+                    .append(",\"description\":\"説明\",\"usedIngredients\":[\"卵\"]")
+                    .append(",\"missingIngredients\":").append(missing)
+                    .append(",\"steps\":[\"作る\"]}");
+        }
+        String innerJson = "{\"detectedIngredients\":[\"卵\",\"キャベツ\"],\"days\":["
+                + days + "]}";
         return objectMapper.writeValueAsString(java.util.Map.of(
                 "candidates", java.util.List.of(java.util.Map.of(
                         "content", java.util.Map.of(
@@ -229,6 +250,71 @@ class GeminiRecipeAnalysisServiceTest {
                 .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
                         .isEqualTo(HttpStatus.BAD_GATEWAY));
         // 期待した1回だけ呼ばれたことを確認（再試行していたらverifyで落ちる）
+        holder[0].verify();
+    }
+
+    @Test
+    void 一週間献立の応答を七日分と買い物リストに変換できる() {
+        MockRestServiceServer[] holder = new MockRestServiceServer[1];
+        GeminiRecipeAnalysisService service = serviceWith(holder, "test-key");
+        holder[0].expect(requestTo(org.hamcrest.Matchers.containsString(":generateContent")))
+                .andExpect(method(HttpMethod.POST))
+                // プロンプトに食材ロス方針（傷みやすい順・使い回し）が入っている
+                .andExpect(jsonPath("$.contents[0].parts[0].text",
+                        org.hamcrest.Matchers.containsString("傷みやすい食材")))
+                .andExpect(jsonPath("$.contents[0].parts[0].text",
+                        org.hamcrest.Matchers.containsString("7日分")))
+                .andExpect(jsonPath("$.contents[0].parts.length()").value(2))
+                .andRespond(withSuccess(weeklySuccessResponse(), MediaType.APPLICATION_JSON));
+
+        WeeklyMenuResponse result = service.analyzeWeekly(java.util.List.of(
+                new ImageInput(new byte[] {1, 2, 3}, "image/jpeg")));
+
+        assertThat(result.detectedIngredients()).containsExactly("卵", "キャベツ");
+        assertThat(result.days()).hasSize(7);
+        assertThat(result.days().get(0).day()).isEqualTo(1);
+        assertThat(result.days().get(6).day()).isEqualTo(7);
+        // 味噌は2日分に出ても買い物リストでは1回だけ
+        assertThat(result.shoppingList()).containsExactly(
+                "味噌", "材料3", "材料4", "材料5", "材料6", "材料7");
+        holder[0].verify();
+    }
+
+    @Test
+    void 一週間献立が七日分そろわなければ502になる() {
+        MockRestServiceServer[] holder = new MockRestServiceServer[1];
+        GeminiRecipeAnalysisService service = serviceWith(holder, "test-key");
+        String innerJson = "{\"detectedIngredients\":[\"卵\"],\"days\":["
+                + "{\"day\":1,\"title\":\"卵焼き\",\"description\":\"定番\","
+                + "\"usedIngredients\":[\"卵\"],\"missingIngredients\":[],\"steps\":[\"焼く\"]}]}";
+        String geminiResponse = objectMapper.writeValueAsString(java.util.Map.of(
+                "candidates", java.util.List.of(java.util.Map.of(
+                        "content", java.util.Map.of(
+                                "parts", java.util.List.of(java.util.Map.of("text", innerJson)))))));
+        holder[0].expect(requestTo(org.hamcrest.Matchers.containsString(":generateContent")))
+                .andRespond(withSuccess(geminiResponse, MediaType.APPLICATION_JSON));
+
+        assertThatThrownBy(() -> service.analyzeWeekly(java.util.List.of(
+                new ImageInput(new byte[] {1}, "image/jpeg"))))
+                .isInstanceOf(ResponseStatusException.class)
+                .satisfies(e -> assertThat(((ResponseStatusException) e).getStatusCode())
+                        .isEqualTo(HttpStatus.BAD_GATEWAY));
+        holder[0].verify();
+    }
+
+    @Test
+    void 一週間献立も混雑503なら再試行して成功する() {
+        MockRestServiceServer[] holder = new MockRestServiceServer[1];
+        GeminiRecipeAnalysisService service = retryServiceWith(holder);
+        holder[0].expect(requestTo(org.hamcrest.Matchers.containsString(":generateContent")))
+                .andRespond(withStatus(HttpStatus.SERVICE_UNAVAILABLE));
+        holder[0].expect(requestTo(org.hamcrest.Matchers.containsString(":generateContent")))
+                .andRespond(withSuccess(weeklySuccessResponse(), MediaType.APPLICATION_JSON));
+
+        WeeklyMenuResponse result = service.analyzeWeekly(java.util.List.of(
+                new ImageInput(new byte[] {1}, "image/jpeg")));
+
+        assertThat(result.days()).hasSize(7);
         holder[0].verify();
     }
 }
