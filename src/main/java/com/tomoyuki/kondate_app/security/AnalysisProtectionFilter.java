@@ -16,7 +16,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * 解析API（POST /api/analyses）と材料抽出API（POST /api/ingredients/extract）を守る簡易保護。
+ * 解析API（POST /api/analyses、1週間献立 POST /api/analyses/weekly）と
+ * 材料抽出API（POST /api/ingredients/extract）を守る簡易保護。
+ * 1週間献立は写真解析と同じ枠（ANALYSIS_DAILY_LIMIT）で数える。
  *
  * <ul>
  *   <li>環境変数 APP_KEY が設定されている場合のみ X-App-Key ヘッダー必須（不一致は401）。
@@ -49,6 +51,7 @@ public class AnalysisProtectionFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return !("POST".equals(request.getMethod())
                 && ("/api/analyses".equals(request.getRequestURI())
+                        || "/api/analyses/weekly".equals(request.getRequestURI())
                         || "/api/ingredients/extract".equals(request.getRequestURI())));
     }
 

@@ -96,4 +96,34 @@ class AnalysisControllerTest {
         mockMvc.perform(multipart("/api/analyses").file(text))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    void 一週間献立は七日分と週分買い物リストが返る() throws Exception {
+        MockMultipartFile fridge = new MockMultipartFile(
+                "image", "fridge.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {1, 2, 3});
+        MockMultipartFile vegetableRoom = new MockMultipartFile(
+                "image", "vegetable.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[] {4, 5, 6});
+
+        mockMvc.perform(multipart("/api/analyses/weekly").file(fridge).file(vegetableRoom))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.detectedIngredients[0]").value("卵"))
+                .andExpect(jsonPath("$.days.length()").value(7))
+                .andExpect(jsonPath("$.days[0].day").value(1))
+                .andExpect(jsonPath("$.days[6].day").value(7))
+                .andExpect(jsonPath("$.days[0].title").value("豚肉とキャベツの卵炒め"))
+                .andExpect(jsonPath("$.days[0].usedIngredients").isArray())
+                .andExpect(jsonPath("$.shoppingList").isArray())
+                // 各日の不足材料が重複なしで週分にまとまっている
+                .andExpect(jsonPath("$.shoppingList[0]").value("生姜"))
+                .andExpect(jsonPath("$.shoppingList[?(@ == '味噌')]").isNotEmpty());
+    }
+
+    @Test
+    void 一週間献立でも空ファイルは400になる() throws Exception {
+        MockMultipartFile image = new MockMultipartFile(
+                "image", "empty.jpg", MediaType.IMAGE_JPEG_VALUE, new byte[0]);
+
+        mockMvc.perform(multipart("/api/analyses/weekly").file(image))
+                .andExpect(status().isBadRequest());
+    }
 }

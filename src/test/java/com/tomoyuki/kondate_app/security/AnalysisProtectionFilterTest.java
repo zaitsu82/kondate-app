@@ -105,4 +105,24 @@ class AnalysisProtectionFilterTest {
                         .header("X-App-Key", "test-key").with(fromIp("192.0.2.13")))
                 .andExpect(status().isTooManyRequests());
     }
+
+    @Test
+    void 一週間献立もキーなしは401になる() throws Exception {
+        mockMvc.perform(multipart("/api/analyses/weekly").file(image()).with(fromIp("192.0.2.30")))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 一週間献立は写真解析と同じ枠で数える() throws Exception {
+        // 写真解析の上限は2回。1週間献立1回＋通常解析1回で上限に達し、次は429
+        mockMvc.perform(multipart("/api/analyses/weekly").file(image())
+                        .header("X-App-Key", "test-key").with(fromIp("192.0.2.31")))
+                .andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/analyses").file(image())
+                        .header("X-App-Key", "test-key").with(fromIp("192.0.2.31")))
+                .andExpect(status().isOk());
+        mockMvc.perform(multipart("/api/analyses/weekly").file(image())
+                        .header("X-App-Key", "test-key").with(fromIp("192.0.2.31")))
+                .andExpect(status().isTooManyRequests());
+    }
 }

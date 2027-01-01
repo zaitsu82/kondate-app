@@ -37,13 +37,17 @@
     animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 2.4s; } }
+  .mode-toggle { display: flex; gap: 8px; margin: 12px 0 0; }
+  .mode-toggle button { flex: 1; margin: 0; background: #fff; color: #e8833a; border: 2px solid #e8833a; }
+  .mode-toggle button.active { background: #e8833a; color: #fff; }
+  .day-label { color: #e8833a; font-weight: bold; margin: 0 0 4px; }
   section { display: none; }
 </style>
 </head>
 <body>
 <main>
   <h1>🥕 冷蔵庫AIレシピ</h1>
-  <p>冷蔵庫の写真を送ると、今晩のレシピ候補と買い物リストを提案します。野菜室など分けて撮った写真も、まとめて選べます（最大5枚）。</p>
+  <p>冷蔵庫の写真を送ると、今晩のレシピ候補、または食材ロスを極力無くす1週間分の夜ご飯献立と買い物リストを提案します。野菜室など分けて撮った写真も、まとめて選べます（最大5枚）。</p>
 
   <!-- captureなしだとiOSの純正メニューで撮影／ライブラリ選択の両方が選べる -->
   <label for="photo" style="display:block;text-align:center;padding:20px;border:2px dashed #e8833a;border-radius:12px;background:#fff;cursor:pointer;">
@@ -51,13 +55,17 @@
   </label>
   <input id="photo" type="file" accept="image/*" multiple hidden>
   <div id="previews"></div>
+  <div class="mode-toggle" role="group" aria-label="提案モード">
+    <button type="button" id="modeSingle" class="active" aria-pressed="true">今晩の候補</button>
+    <button type="button" id="modeWeekly" aria-pressed="false">1週間分の献立</button>
+  </div>
   <button id="analyze" disabled>レシピを提案してもらう</button>
   <p id="status"></p>
 
   <section id="result">
     <h2>見つかった材料</h2>
     <div class="tags" id="detected"></div>
-    <h2>今晩の候補（タップで選択）</h2>
+    <h2 id="recipesHeading">今晩の候補（タップで選択）</h2>
     <div id="recipes"></div>
   </section>
 
@@ -83,6 +91,9 @@ let selectedRecipe = null;
 let selectedFiles = []; // 選択中の写真（複数枚）。選び直すと追加される
 let analyzing = false; // 二重送信防止（1日の上限を誤タップで消費しないため）
 let analyzedFiles = null; // 解析成功した写真の組み合わせ。同じ組み合わせでは再送信させない
+let mode = 'single'; // 'single'=今晩の候補 / 'weekly'=1週間分の献立
+let analyzedMode = null; // 解析成功したモード。モードを切り替えれば同じ写真でも再送信できる
+let weeklyDays = null; // 1週間献立の表示中は7日分のデータ（LINE共有に使う）
 const MAX_PHOTOS = 5;
 
 // URLの ?key=... はlocalStorageへ移してURLから消す。
@@ -113,6 +124,21 @@ function clearBusy(btn, label) {
   btn.textContent = label;
   btn.removeAttribute('aria-busy');
 }
+
+function analyzeLabel() {
+  return mode === 'weekly' ? '1週間分の献立を作ってもらう' : 'レシピを提案してもらう';
+}
+function setMode(next) {
+  mode = next;
+  $('modeSingle').classList.toggle('active', mode === 'single');
+  $('modeWeekly').classList.toggle('active', mode === 'weekly');
+  $('modeSingle').setAttribute('aria-pressed', String(mode === 'single'));
+  $('modeWeekly').setAttribute('aria-pressed', String(mode === 'weekly'));
+  if (!analyzing) $('analyze').textContent = analyzeLabel();
+  updateAnalyzeButton();
+}
+$('modeSingle').addEventListener('click', () => setMode('single'));
+$('modeWeekly').addEventListener('click', () => setMode('weekly'));
 
 function onPhotoSelected(e) {
   const files = [...e.target.files];
@@ -164,7 +190,7 @@ function renderPreviews() {
 
 // 解析済みと同じ組み合わせかどうか（Fileオブジェクトの同一性で見る）
 function sameAsAnalyzed() {
-  return analyzedFiles !== null
+  return analyzedMode === mode && analyzedFiles !== null
     && selectedFiles.length === analyzedFiles.length
     && selectedFiles.every((f, i) => f === analyzedFiles[i]);
 }
@@ -176,33 +202,47 @@ $('analyze').addEventListener('click', async () => {
   const files = selectedFiles.slice();
   if (!files.length || analyzing || sameAsAnalyzed()) return;
   analyzing = true;
+  const requestMode = mode;
   const analyzeBtn = $('analyze');
-  const originalLabel = analyzeBtn.textContent;
   analyzeBtn.disabled = true;
-  setBusy(analyzeBtn, '解析中…');
-  $('status').innerHTML = '<span class="spinner" aria-hidden="true"></span>解析中…（混雑時は自動で再試行します）';
+  setBusy(analyzeBtn, requestMode === 'weekly' ? '献立を作成中…' : '解析中…');
+  $('status').innerHTML = '<span class="spinner" aria-hidden="true"></span>'
+    + (requestMode === 'weekly' ? '1週間分の献立を作成中…' : '解析中…')
+    + '（混雑時は自動で再試行します）';
   try {
     const form = new FormData();
     files.forEach(file => form.append('image', file));
     // 簡易キーはlocalStorageから読んでヘッダーで送る（URLには載せない）
     const key = appKey();
     const headers = key ? { 'X-App-Key': key } : {};
-    const res = await fetch('/api/analyses', { method: 'POST', body: form, headers });
+    const endpoint = requestMode === 'weekly' ? '/api/analyses/weekly' : '/api/analyses';
+    const res = await fetch(endpoint, { method: 'POST', body: form, headers });
     if (!res.ok) throw new Error('解析に失敗しました（' + res.status + '）');
-    render(await res.json());
+    const data = await res.json();
+    if (requestMode === 'weekly') renderWeekly(data); else render(data);
     analyzedFiles = files;
-    $('status').textContent = '解析しました。もう一度解析するには写真を追加・変更してください。';
+    analyzedMode = requestMode;
+    $('status').textContent = '解析しました。もう一度解析するには写真を追加・変更するか、モードを切り替えてください。';
   } catch (err) {
     $('status').textContent = err.message;
   } finally {
     analyzing = false;
     // 成功後は同じ組み合わせのままでは非活性。解析中に追加・削除していたら活性化する
-    clearBusy(analyzeBtn, originalLabel);
+    clearBusy(analyzeBtn, analyzeLabel());
     updateAnalyzeButton();
   }
 });
 
+function searchLinksHtml(title) {
+  return `<p class="search-links">
+        <a href="https://cookpad.com/search/${encodeURIComponent(title)}" target="_blank" rel="noopener">クックパッドで検索</a>
+        <a href="https://www.google.com/search?q=${encodeURIComponent(title + ' レシピ')}" target="_blank" rel="noopener">Googleで検索</a>
+      </p>`;
+}
+
 function render(data) {
+  weeklyDays = null;
+  $('recipesHeading').textContent = '今晩の候補（タップで選択）';
   $('detected').innerHTML = data.detectedIngredients.map(i => `<span>${escapeHtml(i)}</span>`).join('');
   $('recipes').innerHTML = '';
   data.recipes.forEach((r, idx) => {
@@ -212,16 +252,37 @@ function render(data) {
       <p>${escapeHtml(r.description)}</p>
       <p>使う材料：${r.usedIngredients.map(escapeHtml).join('、')}</p>
       <p class="missing">足りない材料：${r.missingIngredients.map(escapeHtml).join('、') || 'なし'}</p>
-      <p class="search-links">
-        <a href="https://cookpad.com/search/${encodeURIComponent(r.title)}" target="_blank" rel="noopener">クックパッドで検索</a>
-        <a href="https://www.google.com/search?q=${encodeURIComponent(r.title + ' レシピ')}" target="_blank" rel="noopener">Googleで検索</a>
-      </p>`;
+      ${searchLinksHtml(r.title)}`;
     div.querySelectorAll('.search-links a').forEach(a =>
       a.addEventListener('click', e => e.stopPropagation()));
     div.addEventListener('click', () => selectRecipe(r, div));
     $('recipes').appendChild(div);
     if (idx === 0) selectRecipe(r, div);
   });
+  $('result').style.display = 'block';
+  $('shopping').style.display = 'block';
+}
+
+function renderWeekly(data) {
+  weeklyDays = data.days;
+  selectedRecipe = null;
+  $('recipesHeading').textContent = '1週間分の夜ご飯（傷みやすい食材から使う順）';
+  $('detected').innerHTML = data.detectedIngredients.map(i => `<span>${escapeHtml(i)}</span>`).join('');
+  $('recipes').innerHTML = '';
+  data.days.forEach(d => {
+    const div = document.createElement('div');
+    div.className = 'card';
+    div.innerHTML = `<p class="day-label">${d.day}日目</p>
+      <strong>${escapeHtml(d.title)}</strong>
+      <p>${escapeHtml(d.description)}</p>
+      <p>使う材料：${d.usedIngredients.map(escapeHtml).join('、')}</p>
+      <p class="missing">足りない材料：${d.missingIngredients.map(escapeHtml).join('、') || 'なし'}</p>
+      ${searchLinksHtml(d.title)}`;
+    $('recipes').appendChild(div);
+  });
+  // 買い物リストは週分をまとめて既存リストへ入れる（チェック除外・×削除・貼り付け追加もそのまま使える）
+  $('items').innerHTML = '';
+  (data.shoppingList || []).forEach(addItem);
   $('result').style.display = 'block';
   $('shopping').style.display = 'block';
 }
@@ -296,6 +357,10 @@ function shoppingText() {
   const items = [...document.querySelectorAll('#items label.item')]
     .filter(l => !l.querySelector('input').checked)
     .map(l => '・' + l.querySelector('span').textContent);
+  if (weeklyDays) {
+    const menu = weeklyDays.map(d => `${d.day}日目：${d.title}`).join('\n');
+    return '1週間分の献立\n' + menu + '\n\n買い物リスト\n' + (items.join('\n') || '（買うものなし）');
+  }
   const title = selectedRecipe ? `今晩は「${selectedRecipe.title}」\n` : '';
   return title + '買い物リスト\n' + (items.join('\n') || '（買うものなし）');
 }
